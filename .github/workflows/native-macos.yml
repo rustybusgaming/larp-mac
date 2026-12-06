@@ -1,0 +1,52 @@
+# The native macOS port (docs/native-macos-port.md): builds the crates that
+# run on macOS and runs their tests there, the loader's among them. The
+# loader maps a real Windows DLL and runs its code with a Windows thread
+# block at gs, the way the title will run (crates/larp-loader/src/unix).
+#
+# Twice: on an Apple silicon Mac, where the x86-64 build runs under
+# Rosetta 2 as players' will, and on an Intel Mac.
+name: Native macOS
+
+on:
+  push:
+    paths-ignore: ["docs/**", "**/*.md", "mac/**"]
+  pull_request:
+    paths-ignore: ["docs/**", "**/*.md", "mac/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # The title's code is x86-64, so the process is too: on Apple silicon
+      # Rosetta 2 runs it.
+      - name: Rosetta 2
+        if: runner.arch == 'ARM64'
+        run: |
+          if ! /usr/bin/pgrep -q oahd; then
+            sudo softwareupdate --install-rosetta --agree-to-license
+          fi
+          arch -x86_64 /usr/bin/true && echo "Rosetta 2 runs x86-64 code"
+
+      - name: Toolchain
+        run: |
+          rustup show
+          rustup target add x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: >
+          cargo test --target x86_64-apple-darwin
+          -p larp-loader -p larp-pe -p larp-core -p larp-formats
+          -p larp-shader -p larp-pipeline -p larp-game
