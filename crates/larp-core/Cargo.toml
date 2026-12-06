@@ -12,6 +12,10 @@ anyhow.workspace = true
 thiserror.workspace = true
 tracing-subscriber.workspace = true
 
+# Wine's exports in ntdll (`host.rs`).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_System_LibraryLoader"] }
+
 [features]
 # Lets `LARP_LOG` enable debug and trace output.
 diagnostics = []

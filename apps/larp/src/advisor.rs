@@ -5,11 +5,24 @@
 //!    which can cause `0x887A0005` Device Lost crashes.
 //! 2. Whether desktop RAM is running below its SMBIOS rated speed (XMP/EXPO off).
 //!
+//! Under Wine on macOS neither means anything; there it checks instead what
+//! the title's x86-64 code needs of Rosetta 2 (`mac_advice`).
+//!
 //! Set `LARP_NO_ADVISOR=1` to silence.
 
 #[cfg(windows)]
 pub fn check() {
     if std::env::var("LARP_NO_ADVISOR").is_ok_and(|v| v.trim() == "1") {
+        return;
+    }
+
+    // Under Wine on a Mac: the system, and what Rosetta 2 needs.
+    if let Some(wine) = larp_core::host::wine().filter(|w| w.is_macos()) {
+        eprintln!("{}", larp_core::i18n::format("advisor.mac_host", &[&larp_core::host::describe()]));
+        let avx2 = std::arch::is_x86_feature_detected!("avx2");
+        for line in mac_advice(wine.macos_major(), avx2, rosetta()) {
+            eprintln!("{line}");
+        }
         return;
     }
 
@@ -33,6 +46,49 @@ pub fn check() {
 
 #[cfg(not(windows))]
 pub fn check() {}
+
+/// What a Mac needs for the title's code: Rosetta 2 runs AVX2 code (which
+/// a Zen 2 build uses throughout) from macOS 15 on, and reports AVX2 to
+/// CPUID only with `ROSETTA_ADVERTISE_AVX=1`; without that, code that asks
+/// first (larp's own copies, its hashing and inflating) takes its slower
+/// paths. `macos` is the macOS major version, `avx2` whether CPUID reports
+/// it, `rosetta` whether the CPU is Rosetta's.
+fn mac_advice(macos: Option<u32>, avx2: bool, rosetta: bool) -> Vec<String> {
+    match macos {
+        Some(major) if rosetta && major < 15 => {
+            vec![larp_core::i18n::format("advisor.mac_old_rosetta", &[&major])]
+        }
+        _ if !avx2 => vec![larp_core::i18n::text("advisor.mac_no_avx2").to_owned()],
+        _ => Vec::new(),
+    }
+}
+
+/// Whether the CPU is Rosetta 2's: its brand string (CPUID) names
+/// `VirtualApple`.
+#[cfg(windows)]
+fn rosetta() -> bool {
+    use std::arch::x86_64::__cpuid;
+    // SAFETY: (where the intrinsic is unsafe) CPUID is there on every
+    // x86-64 processor, and its leaves past the highest it names give no
+    // fault, only figures of no meaning.
+    #[allow(unused_unsafe)]
+    let cpuid = |leaf: u32| unsafe { __cpuid(leaf) };
+    if cpuid(0x8000_0000).eax < 0x8000_0004 {
+        return false;
+    }
+    let brand: Vec<u8> = (0x8000_0002u32..=0x8000_0004)
+        .flat_map(|leaf| {
+            let r = cpuid(leaf);
+            [r.eax, r.ebx, r.ecx, r.edx].into_iter().flat_map(u32::to_le_bytes)
+        })
+        .collect();
+    is_rosetta_brand(&brand)
+}
+
+/// Whether a CPUID brand string is Rosetta 2's (`VirtualApple @ 2.50GHz`).
+fn is_rosetta_brand(brand: &[u8]) -> bool {
+    String::from_utf8_lossy(brand).contains("VirtualApple")
+}
 
 /// Reads SMBIOS Type 17 (Memory Device) tables via `GetSystemFirmwareTable('RSMB', 0)`.
 /// Returns `Some((configured_mts, rated_mts))` if any populated DIMM is running
@@ -110,6 +166,39 @@ fn parse_smbios_ram_below_rated(data: &[u8]) -> Option<(u16, u16)> {
         i = j;
     }
     worst
+}
+
+#[cfg(test)]
+mod mac_tests {
+    use super::{is_rosetta_brand, mac_advice};
+
+    #[test]
+    fn rosetta_before_macos_15_cannot_run_avx2() {
+        let advice = mac_advice(Some(14), false, true);
+        assert_eq!(advice.len(), 1);
+        assert!(advice[0].contains("macOS 14"), "{advice:?}");
+    }
+
+    #[test]
+    fn missing_avx2_asks_for_rosetta_advertise() {
+        let advice = mac_advice(Some(27), false, true);
+        assert_eq!(advice.len(), 1);
+        assert!(advice[0].contains("ROSETTA_ADVERTISE_AVX=1"), "{advice:?}");
+    }
+
+    #[test]
+    fn nothing_to_say_with_avx2() {
+        assert!(mac_advice(Some(27), true, true).is_empty());
+        // An Intel Mac: no Rosetta, AVX2 from the CPU itself.
+        assert!(mac_advice(Some(14), true, false).is_empty());
+    }
+
+    #[test]
+    fn rosetta_brand() {
+        assert!(is_rosetta_brand(b"VirtualApple @ 2.50GHz processor\0\0"));
+        assert!(!is_rosetta_brand(b"Intel(R) Core(TM) i9-9980HK CPU @ 2.40GHz"));
+        assert!(!is_rosetta_brand(b""));
+    }
 }
 
 #[cfg(test)]

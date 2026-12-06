@@ -1,0 +1,48 @@
+# Builds larp.exe on a Windows runner, for anyone without a Windows PC to
+# build on (on a Mac, larp.exe runs under Wine: docs/macos.md). The artifact
+# `larp-exe` holds larp.exe and the compiled replacement shaders.
+name: Build larp.exe
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      # rust-toolchain.toml names the toolchain and the MSVC target; rustup
+      # installs them on first use. dxc comes from the runner's Windows SDK
+      # (apps/larp/build.rs).
+      - name: Toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release -p larp
+
+      - name: Test the macOS host and advisor checks
+        run: |
+          cargo test --release -p larp-core host::
+          cargo test --release -p larp --bin larp mac_tests
+
+      - name: Collect
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item target/release/larp.exe out/
+          Copy-Item -Recurse target/shader-replace out/shader-replace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: larp-exe
+          path: out/
+          if-no-files-found: error

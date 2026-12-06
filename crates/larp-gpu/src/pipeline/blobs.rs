@@ -107,6 +107,15 @@ fn vkd3d_host() -> Option<&'static str> {
         if !crate::host::on_wine() {
             return None;
         }
+        // On a Mac, Wine's D3D12 is normally D3DMetal, whose blobs have a
+        // layout of their own: a hash of their first bytes would name a
+        // folder that may change from run to run, and every start would
+        // compile every pipeline again. There the entries stay in `blobs`
+        // unless vkd3d-proton (which runs over Vulkan) is the D3D12 in use.
+        if larp_core::host::on_macos() && !vulkan_loaded() {
+            tracing::info!("pipeline blobs: Wine on macOS without Vulkan (D3DMetal), the entries are in `blobs`");
+            return None;
+        }
         let Some(pso) = crate::indirect::own_pipeline() else {
             tracing::warn!("pipeline blobs: no pipeline of ours to read the host from, the entries are in `blobs`");
             return None;
@@ -138,6 +147,17 @@ fn vkd3d_host() -> Option<&'static str> {
         Some(host)
     })
     .as_deref()
+}
+
+/// Whether Wine's Vulkan is in the process (`winevulkan.dll` or
+/// `vulkan-1.dll`), as it is once vkd3d-proton has made the host device.
+fn vulkan_loaded() -> bool {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleA;
+    // SAFETY: plain lookups of modules by name; nothing is loaded.
+    unsafe {
+        !GetModuleHandleA(c"winevulkan.dll".as_ptr().cast()).is_null()
+            || !GetModuleHandleA(c"vulkan-1.dll".as_ptr().cast()).is_null()
+    }
 }
 
 /// Appends the title's creations the list on disk lacks

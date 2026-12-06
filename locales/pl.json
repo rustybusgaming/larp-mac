@@ -3,6 +3,9 @@
   "name": "Polski",
   "aliases": ["pl-PL"],
   "messages": {
+    "advisor.mac_host": "[advisor] Działa pod {0}.",
+    "advisor.mac_no_avx2": "[advisor] Procesor nie zgłasza AVX2, pod który zbudowano kod gry. W Rosetta 2 (macOS 15 lub nowszy) uruchamiaj Wine z ROSETTA_ADVERTISE_AVX=1 (ustawiają to skrypty startowe dla Maca); bez tego kod, który najpierw sprawdza AVX2, wybiera wolniejsze ścieżki.",
+    "advisor.mac_old_rosetta": "[advisor] macOS {0} z Rosetta 2: Rosetta wykonuje kod AVX2 dopiero od macOS 15, a kod gry używa go wszędzie. Zaktualizuj macOS (D3D12 larpa na Macu wymaga macOS 27 dla D3DMetal 4).",
     "advisor.nv_heap_fix": "[advisor] Napraw raz w PowerShell administratora: larp.exe nv-profile --mb 2048",
     "advisor.nv_heap_warn": "[advisor] Sterta shaderów NVIDIA ma domyślne 512 MiB (może powodować błędy 0x887A0005 Device Lost).",
     "advisor.ram_below_rated": "[advisor] Pamięć RAM działa z prędkością {0} MT/s (znamionowa {1} MT/s — XMP/EXPO w BIOS jest wyłączone).",

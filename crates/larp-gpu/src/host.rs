@@ -1811,13 +1811,38 @@ pub(crate) fn host() -> Option<&'static Host> {
         Ok(host) => Some(host),
         Err(e) => {
             tracing::error!(error = %e, "host device: no D3D12 device; command lists will not run");
+            if let Some(advice) = macos_device_advice() {
+                tracing::error!("{advice}");
+                eprintln!("{advice}");
+            }
             None
         }
     })
     .as_ref()
 }
 
+/// Under Wine on macOS, what a Mac needs for a host device: the D3D12
+/// there is the Wine build's (D3DMetal), and only its version 4 reports the
+/// enhanced barriers the layer requires ([`enhanced_barriers`]). `None`
+/// elsewhere.
+fn macos_device_advice() -> Option<String> {
+    let wine = larp_core::host::wine().filter(|w| w.is_macos())?;
+    let system = match wine.macos_major() {
+        Some(major) if major < 27 => format!(
+            " This Mac runs macOS {major}: D3DMetal 4 needs macOS 27 or later, so update macOS first."
+        ),
+        _ => String::new(),
+    };
+    Some(format!(
+        "macOS: larp needs a D3D12 device with enhanced barriers and shader model 6.6. Under Wine on a Mac that is \
+         D3DMetal 4 (Apple's Game Porting Toolkit 4, Apple silicon), the first D3DMetal reported to offer \
+         enhanced barriers; DXMT and DXVK give no D3D12 at all. Choose D3DMetal as the bottle's graphics backend (CrossOver: \
+         the bottle's Advanced Settings, Graphics) with D3DMetal 4 installed in it.{system} See docs/macos.md."
+    ))
+}
+
 fn create() -> windows::core::Result<Host> {
+    tracing::info!(system = %larp_core::host::describe(), "host system");
     // Before the device: vkd3d-proton reads its options when it is made.
     crate::pipeline::prepare_host();
     // And PIX's capture libraries hook its making.
@@ -12481,17 +12506,10 @@ unsafe extern "system" {
     ) -> i32;
 }
 
-/// Whether we run under Wine (ntdll exports `wine_get_version`).
+/// Whether we run under Wine (ntdll exports `wine_get_version`), on any
+/// system (`larp_core::host`).
 pub(crate) fn on_wine() -> bool {
-    static WINE: OnceLock<bool> = OnceLock::new();
-    *WINE.get_or_init(|| {
-        use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
-        // SAFETY: plain lookups in ntdll, always loaded.
-        unsafe {
-            let ntdll = GetModuleHandleA(c"ntdll.dll".as_ptr().cast());
-            !ntdll.is_null() && GetProcAddress(ntdll, c"wine_get_version".as_ptr().cast()).is_some()
-        }
-    })
+    larp_core::host::on_wine()
 }
 
 /// Copies host memory into title memory after a submission (what shaders

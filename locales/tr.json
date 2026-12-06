@@ -3,6 +3,9 @@
   "name": "Türkçe",
   "aliases": ["tr-TR", "tr-CY"],
   "messages": {
+    "advisor.mac_host": "[advisor] {0} altında çalışıyor.",
+    "advisor.mac_no_avx2": "[advisor] İşlemci, oyunun kodunun derlendiği AVX2'yi bildirmiyor. Rosetta 2 altında (macOS 15 veya üstü) Wine'ı ROSETTA_ADVERTISE_AVX=1 ile başlatın (Mac başlatıcıları bunu ayarlar); bu olmadan, önce AVX2'yi denetleyen kod daha yavaş yolları kullanır.",
+    "advisor.mac_old_rosetta": "[advisor] Rosetta 2 altında macOS {0}: Rosetta AVX2 kodunu yalnızca macOS 15'ten itibaren çalıştırır ve oyunun kodu onu her yerde kullanır. macOS'u güncelleyin (larp'ın Mac'teki D3D12'si, D3DMetal 4 için macOS 27 gerektirir).",
     "advisor.nv_heap_fix": "[advisor] Yönetici PowerShell'de bir kez düzeltin: larp.exe nv-profile --mb 2048",
     "advisor.nv_heap_warn": "[advisor] NVIDIA shader yığını varsayılan 512 MiB (0x887A0005 Device Lost çökmelerine yol açabilir).",
     "advisor.ram_below_rated": "[advisor] Masaüstü RAM {0} MT/s hızında çalışıyor (nominal {1} MT/s — BIOS'ta XMP/EXPO kapalı görünüyor).",
