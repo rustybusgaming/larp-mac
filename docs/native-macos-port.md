@@ -59,12 +59,26 @@ Windows x64 code finds its thread's data through the `gs` register:
 | `gs:[0x58]` | The TLS array |
 | `gs:[0x10]` | The stack limit that `__chkstk` reads |
 
-macOS uses `gs` for its own per-thread data, and has no public way to move it. Wine has met the same problem. Since 2025 it swaps `gs` between the TEB and macOS's data at every crossing between Windows code and Unix code, using the private `_thread_set_tsd_base()` call (in macOS since 10.12). The loader does the same, at two crossings, both written in assembly:
+macOS uses `gs` for its own per-thread data (its *TSD*), and has no public way to move it. The loader has two ways round this (`unix::GsMode`):
 
-- **Into the title's code.** `unix::call` moves `gs` to this thread's TEB and calls the function with the Windows x64 convention: four register arguments, both general and `xmm`, then the stack. It moves `gs` back afterwards.
-- **Into larp's code.** Each import of a larp function is a small stub that jumps to the *gs thunk*. The thunk moves `gs` to macOS's data, calls the function with the same arguments (up to 16), and moves `gs` back to the TEB. A function handed to the title as a callback goes through the same thunk (`unix::host_function`).
+- **Fixed (the default).** `gs` never moves. Apple's libpthread leaves two TSD slots, 6 and 11, unused "to allow some limited interoperability" with Windows x64 code. Those are exactly `gs:[0x30]` and `gs:[0x58]`. Each thread's TEB address and TLS array go there once, when the thread first enters title code. After that, calls in both directions are plain calls.
 
-Linux leaves `gs` free, so the same swaps run there too (with `arch_prctl`). That is how this code is tested away from a Mac.
+  The limit: any other `gs` read by the title sees macOS's own data. For `__chkstk`'s read of `gs:[0x10]` this is harmless: the value is a small number, so it probes nothing. Old Wine versions on macOS worked the same way.
+- **Swap (`LARP_GS=swap`).** `gs` is the whole TEB while title code runs. As Wine has done since 2025, it moves at every crossing between Windows code and Unix code, with the private `_thread_set_tsd_base()` call (in macOS since 10.12). This is exact for every TEB field, but each move is a system call. Two crossings do the moving, both written in assembly:
+  - **Into the title's code.** `unix::call` moves `gs` to the thread's TEB, calls the function with the Windows x64 convention (four register arguments, both general and `xmm`, then the stack), and moves `gs` back.
+  - **Into larp's code.** Each import of a larp function is a small stub that jumps to the *gs thunk*. The thunk moves `gs` to macOS's data, calls the function with the same arguments (up to 16), and moves `gs` back to the TEB. Callbacks handed to the title (`unix::host_function`) go through it too.
+
+What a crossing costs, measured by the `crossing_cost` benchmark on GitHub's Macs (a debug build):
+
+| | Into the title and back | Plus one call from the title into larp |
+|---|---|---|
+| Swap, Apple silicon (Rosetta 2) | 14.7 µs | +12.6 µs |
+| Swap, Intel Mac | 1.2 µs | +0.8 µs |
+| Fixed, Linux | 0.14 µs | +0.03 µs |
+
+The title calls larp thousands of times a frame. Under Rosetta 2, swapping costs about 6 µs per system call, which would make the game unplayable. That is why fixed is the default.
+
+Linux leaves `gs` free. There, `gs` is simply the TEB (set with `arch_prctl`), for good in fixed mode or between swaps in swap mode. The tests run both modes, which is how this code is tested away from a Mac.
 
 Each thread gets its TEB when it first enters title code. The TEB holds:
 - the thread's real stack bounds;
@@ -81,7 +95,7 @@ Each thread gets its TEB when it first enters title code. The TEB holds:
 - TLS callbacks and `DllMain`;
 - page protections.
 
-The tests run on Linux, and in the [Native macOS workflow](../.github/workflows/native-macos.yml) on an Apple silicon Mac under Rosetta 2 and on an Intel Mac.
+They run on Linux, and in the [Native macOS workflow](../.github/workflows/native-macos.yml) on an Apple silicon Mac under Rosetta 2 and on an Intel Mac, in both `gs` modes.
 
 ### The console's libraries: `larp-hle` (next)
 
@@ -144,7 +158,7 @@ The result is a `Larp.app` holding the x86-64 binary, signed ad hoc. The loader 
 | | Milestone | State |
 |---|---|---|
 | 1 | Platform-independent crates build for macOS; the loader maps, relocates, binds and runs Windows x64 code with its thread block at `gs`; CI runs it on Apple silicon (Rosetta 2) and on Intel | **Done** |
-| 2 | Measure what a `gs` swap costs under Rosetta 2. Make the HLE functions `extern "win64"`. `larp-hle` builds for macOS. `larp run` on macOS binds the real title and reports coverage | Next |
+| 2 | Scan the title's code for every `gs`-relative access, to know whether fixed `gs` is enough or which accesses to rewrite. Make the HLE functions `extern "win64"`. `larp-hle` builds for macOS. `larp run` on macOS binds the real title and reports coverage | Next (what a `gs` swap costs is measured: see above) |
 | 3 | Threads, synchronisation, memory, files and time on macOS; the title's start-up runs until its first graphics call | |
 | 4 | Exceptions: signals to SEH, unwinding through `.pdata`, console-instruction emulation in the `SIGILL` handler | |
 | 5 | Window, input and sound | |
@@ -155,13 +169,13 @@ The result is a `Larp.app` holding the x86-64 binary, signed ad hoc. The loader 
 
 ## Risks
 
-- **The cost of crossings.** Every call from the title into larp costs two `gs` swaps, and each swap is a system call. Under Rosetta 2 the cost is unknown until measured (milestone 2). If it is too high, larp functions that never touch thread data could be bound without a swap, or the title's hottest calls could be handled differently.
-- **Private interfaces.** `_thread_set_tsd_base` is not public. Wine depends on it too, which makes a silent change by Apple less likely, but it is possible.
+- **`gs` offsets beyond the two reserved slots.** Fixed `gs` covers `gs:[0x30]` and `gs:[0x58]`. If the title reads other TEB fields through `gs` directly, those reads see macOS's data. Examples are `gs:[0x60]` (the PEB) and `gs:[0x68]` (the last error). Milestone 2 scans the title for every such access. There are three possible outcomes: none, so fixed is enough; a few, which can be rewritten when the image is loaded; or many, which forces swap mode and its cost (about 6 µs per crossing under Rosetta 2).
+- **Private interfaces.** Swap mode depends on `_thread_set_tsd_base`, which is not public. Fixed mode depends on Apple keeping TSD slots 6 and 11 unused, which libpthread's source promises but no public header does. Wine has relied on both, which makes a silent change by Apple less likely, but it is possible.
 - **Rosetta 2's limits.**
   - The title is built for a Zen 2 CPU; instructions Rosetta does not translate must be emulated (see Exceptions).
   - AVX2 needs macOS 15.
   - Rosetta 2's handling of `gs` in signal thread state needs care, as Wine found.
-- **The low 4 GB.** An x86-64 Mac process has nothing usable below 4 GB (`__PAGEZERO`). Images and allocations the title wants there must go elsewhere. Wine's preloader reserves that range differently, and larp could link with a smaller page zero.
+- **The low 4 GB.** An x86-64 Mac process has nothing usable below 4 GB (`__PAGEZERO`). Images and allocations the title wants there must go elsewhere. That includes Windows' shared user data page at `0x7ffe0000`, if the title reads it directly. Wine's preloader reserves that range differently, and larp could link with a smaller page zero.
 - **Graphics.**
   - Metal differs from D3D12 in places `larp-gpu` relies on: resource state, heaps, queries.
   - Metal Shader Converter has limits of its own.

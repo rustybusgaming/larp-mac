@@ -1,20 +1,23 @@
 //! The Windows thread block (TEB) each thread gets for the title's code,
-//! static TLS, and the two crossings between the title's code and ours,
-//! which move `gs` between the TEB and the system's thread data:
+//! static TLS, and the two crossings between the title's code and ours:
 //!
 //! * [`call`] (through `enter`): from our code into the title's, on this
 //!   thread, with up to [`MAX_ARGS`] arguments;
-//! * the gs thunk (`host_thunk`): from the title's code into a function of
-//!   ours (an import, or a callback the title was given, [`host_function`]).
+//! * from the title's code into a function of ours (an import, or a
+//!   callback the title was given, [`host_function`]).
 //!
-//! Both are written in assembly, so no compiled code of ours runs while
-//! `gs` is the TEB but `set_base`, which only makes the system call.
+//! How the title finds the TEB at `gs` is the [`GsMode`]. In
+//! [`GsMode::Fixed`], the default, `gs` never moves and both crossings are
+//! plain calls. In [`GsMode::Swap`] `gs` is moved at each crossing: `enter`
+//! and the gs thunk (`host_thunk`) do it, both in assembly, so no compiled
+//! code of ours runs while `gs` is the TEB but `set_base`, which only makes
+//! the system call.
 
 use std::alloc::{Layout, alloc_zeroed, dealloc};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use super::code;
@@ -55,6 +58,44 @@ pub enum ThreadError {
     TlsSlots(usize),
     #[error("{0} arguments, more than the {MAX_ARGS} a call passes")]
     Arguments(usize),
+}
+
+// ------------------------------------------------------------------ gs
+
+/// How the title's code finds its thread block at `gs`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GsMode {
+    /// `gs` never moves; calls each way are plain calls. On Linux `gs` is
+    /// the TEB for good (nothing of the system's uses it). On macOS it stays
+    /// on the system's thread data (TSD), and the two words of it that Apple
+    /// leaves unused for Windows x64 code, slots 6 and 11, hold what that
+    /// code reads most: `gs:[0x30]` the TEB, `gs:[0x58]` its TLS array. A
+    /// read of another `gs` offset by the title sees the system's data
+    /// there (`__chkstk`'s of `gs:[0x10]` sees a small number and probes
+    /// nothing, which is harmless).
+    Fixed,
+    /// `gs` is the whole TEB while the title's code runs, and moves at every
+    /// crossing: a system call each way, which takes microseconds under
+    /// Rosetta 2. For a title that reads other TEB fields through `gs`.
+    /// `LARP_GS=swap` chooses it.
+    Swap,
+}
+
+/// Whether `gs` moves at crossings ([`GsMode::Swap`]); read by `set_base`.
+static SWAP: AtomicBool = AtomicBool::new(false);
+
+/// The process's [`GsMode`]: `LARP_GS=swap` for [`GsMode::Swap`], else
+/// [`GsMode::Fixed`]. Chosen once, the first time anything asks.
+pub fn gs_mode() -> GsMode {
+    static MODE: OnceLock<GsMode> = OnceLock::new();
+    *MODE.get_or_init(|| {
+        let mode = match std::env::var("LARP_GS").as_deref() {
+            Ok("swap") => GsMode::Swap,
+            _ => GsMode::Fixed,
+        };
+        SWAP.store(mode == GsMode::Swap, Ordering::Release);
+        mode
+    })
 }
 
 // ------------------------------------------------------------------ static TLS
@@ -117,7 +158,10 @@ pub struct Teb {
 
 impl Teb {
     fn new() -> Result<Self, ThreadError> {
-        os::init()?;
+        let mode = gs_mode();
+        if mode == GsMode::Swap {
+            os::init_swap()?;
+        }
         let layout = Layout::from_size_align(TEB_SIZE, 0x1000).expect("TEB layout");
         // SAFETY: a non-zero size.
         let block = NonNull::new(unsafe { alloc_zeroed(layout) }).expect("out of memory for a TEB");
@@ -136,7 +180,12 @@ impl Teb {
         teb.set(field::THREAD_ID, os::thread_id());
         teb.set(field::TLS_POINTER, teb.tls.as_ptr() as usize);
         teb.set(field::PEB, peb());
-        teb.set(field::UNIX_GS, os::unix_base()?);
+        match mode {
+            GsMode::Swap => teb.set(field::UNIX_GS, os::unix_base()?),
+            // SAFETY: this thread's TEB, which outlives what it is fixed
+            // for (`Drop` undoes it).
+            GsMode::Fixed => unsafe { os::fix(teb.address(), teb.tls.as_ptr() as usize) },
+        }
         Ok(teb)
     }
 
@@ -189,6 +238,11 @@ impl Teb {
 
 impl Drop for Teb {
     fn drop(&mut self) {
+        if gs_mode() == GsMode::Fixed {
+            // SAFETY: dropped on its own thread (a thread local), whose `gs`
+            // it was fixed for.
+            unsafe { os::unfix() };
+        }
         for &(at, layout) in &self.blocks {
             // SAFETY: allocated in `refresh_tls` with this layout.
             unsafe { dealloc(at as *mut u8, layout) };
@@ -409,10 +463,13 @@ pub(crate) unsafe extern "win64" fn host_thunk() {
 }
 
 /// An address the title can call for the function of ours at `f` (an
-/// `extern "win64" fn`): a stub into the gs thunk. Give the title this,
-/// never `f` itself, wherever it takes a function to call back. One stub
-/// per function, made on first use.
+/// `extern "win64" fn`): `f` itself in [`GsMode::Fixed`], else a stub into
+/// the gs thunk (one per function, made on first use). Give the title
+/// this, never `f`, wherever it takes a function to call back.
 pub fn host_function(f: usize) -> std::io::Result<usize> {
+    if gs_mode() == GsMode::Fixed {
+        return Ok(f);
+    }
     static STUBS: Mutex<Option<HashMap<usize, usize>>> = Mutex::new(None);
     let mut stubs = STUBS.lock().unwrap_or_else(|e| e.into_inner());
     let stubs = stubs.get_or_insert_with(HashMap::new);
@@ -453,8 +510,27 @@ mod os {
     const ARCH_SET_GS: libc::c_int = 0x1001;
     const ARCH_GET_GS: libc::c_int = 0x1004;
 
-    pub(super) fn init() -> Result<(), ThreadError> {
+    pub(super) fn init_swap() -> Result<(), ThreadError> {
         Ok(())
+    }
+
+    /// [`GsMode::Fixed`](super::GsMode::Fixed): `gs` is the TEB from now on.
+    ///
+    /// # Safety
+    /// `teb` must stay valid until [`unfix`].
+    pub(super) unsafe fn fix(teb: usize, _tls: usize) {
+        // SAFETY: only this thread's `gs`, which nothing of the system's
+        // uses on Linux.
+        unsafe { libc::syscall(libc::SYS_arch_prctl, ARCH_SET_GS, teb) };
+    }
+
+    /// Undoes [`fix`].
+    ///
+    /// # Safety
+    /// On the thread [`fix`] was for.
+    pub(super) unsafe fn unfix() {
+        // SAFETY: as in `fix`.
+        unsafe { libc::syscall(libc::SYS_arch_prctl, ARCH_SET_GS, 0usize) };
     }
 
     /// The `gs` base programs run with (0 unless something set it).
@@ -469,8 +545,12 @@ mod os {
         Ok(base)
     }
 
-    /// Moves `gs` to `base`. Called from `enter` and the gs thunk.
+    /// Moves `gs` to `base` in [`GsMode::Swap`](super::GsMode::Swap);
+    /// nothing in `Fixed`. Called from `enter` and the gs thunk.
     pub(super) extern "win64" fn set_base(base: usize) {
+        if !super::SWAP.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
         // SAFETY: only this thread's `gs`, which nothing of the system's
         // uses on Linux.
         unsafe { libc::syscall(libc::SYS_arch_prctl, ARCH_SET_GS, base) };
@@ -509,7 +589,51 @@ mod os {
     /// macOS 10.12) that moves `gs`, as Wine uses it.
     static SET_TSD_BASE: AtomicUsize = AtomicUsize::new(0);
 
-    pub(super) fn init() -> Result<(), ThreadError> {
+    /// TSD slots 6 and 11, which Apple's libpthread leaves unused "to allow
+    /// some limited interoperability" with Windows x64 code: its
+    /// `gs:[0x30]` (`NtCurrentTeb`) and `gs:[0x58]` (the TLS array).
+    const SLOT_TEB: usize = 0x30;
+    const SLOT_TLS: usize = 0x58;
+
+    /// [`GsMode::Fixed`](super::GsMode::Fixed): the TEB and its TLS array
+    /// into the TSD's slots for Windows code.
+    ///
+    /// # Safety
+    /// Both must stay valid until [`unfix`].
+    pub(super) unsafe fn fix(teb: usize, tls: usize) {
+        // SAFETY: slots of this thread's TSD that the system leaves to us.
+        unsafe {
+            write_gs(SLOT_TEB, teb);
+            write_gs(SLOT_TLS, tls);
+        }
+    }
+
+    /// Undoes [`fix`].
+    ///
+    /// # Safety
+    /// On the thread [`fix`] was for.
+    pub(super) unsafe fn unfix() {
+        // SAFETY: as in `fix`.
+        unsafe {
+            write_gs(SLOT_TEB, 0);
+            write_gs(SLOT_TLS, 0);
+        }
+    }
+
+    /// Writes the word at `gs:[offset]`.
+    unsafe fn write_gs(offset: usize, value: usize) {
+        // SAFETY: the caller names a slot of the TSD that is ours to write.
+        unsafe {
+            core::arch::asm!(
+                "mov qword ptr gs:[{o}], {v}",
+                o = in(reg) offset,
+                v = in(reg) value,
+                options(nostack, preserves_flags),
+            );
+        }
+    }
+
+    pub(super) fn init_swap() -> Result<(), ThreadError> {
         static INIT: OnceLock<Result<(), String>> = OnceLock::new();
         INIT.get_or_init(|| {
             // SAFETY: looks up a symbol by name.
@@ -527,14 +651,14 @@ mod os {
     /// The `gs` base of this thread's system data (its TSD). The kernel
     /// reports it as the thread's handle; that is checked against what `gs`
     /// reads, and if it fails the TSD is looked for in the thread's
-    /// `pthread_t`, whose first TSD slot holds the `pthread_t` itself (Wine
-    /// does the same).
+    /// `pthread_t`, whose first TSD slot holds the `pthread_t` itself.
     pub(super) fn unix_base() -> Result<usize, ThreadError> {
         let matches = |base: usize| {
             base != 0
                 && (0..4).all(|slot| {
-                    // SAFETY: `base` is checked slot by slot against what gs
-                    // reads, so it reads memory of the thread's own TSD.
+                    // SAFETY: `base` is the kernel's TSD address for this
+                    // thread or a word inside its `pthread_t`: mapped either
+                    // way, and the first slots of a TSD follow it.
                     unsafe { ((base + slot * 8) as *const usize).read() == gs_word(slot * 8) }
                 })
         };
@@ -593,12 +717,16 @@ mod os {
         (r == 0).then_some(info.thread_handle as usize)
     }
 
-    /// Moves `gs` to `base`. Called from `enter` and the gs thunk, so with
+    /// Moves `gs` to `base` in [`GsMode::Swap`](super::GsMode::Swap);
+    /// nothing in `Fixed`. Called from `enter` and the gs thunk, so with
     /// `gs` on the TEB at times: it reads no thread data of its own.
     pub(super) extern "win64" fn set_base(base: usize) {
+        if !super::SWAP.load(Ordering::Relaxed) {
+            return;
+        }
         let f = SET_TSD_BASE.load(Ordering::Acquire);
-        // SAFETY: `init` found it before any TEB was made; it takes the
-        // new base.
+        // SAFETY: `init_swap` found it before any TEB was made; it takes
+        // the new base.
         let f: unsafe extern "C" fn(*mut c_void) = unsafe { std::mem::transmute(f) };
         // SAFETY: moves only this thread's `gs`.
         unsafe { f(base as *mut c_void) };
@@ -668,8 +796,10 @@ mod tests {
         let seen = unsafe { call(read_teb_self as *const () as usize, &[]) }.unwrap();
         assert_eq!(seen as usize, current_teb().unwrap());
         assert_eq!(teb(|t| t.get(field::SELF)), Some(seen as usize));
-        // gs is back on the system's.
-        assert_ne!(os::unix_base().unwrap(), seen as usize);
+        if gs_mode() == GsMode::Swap {
+            // gs is back on the system's.
+            assert_ne!(os::unix_base().unwrap(), seen as usize);
+        }
     }
 
     #[test]

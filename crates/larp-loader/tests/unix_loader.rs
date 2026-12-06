@@ -120,7 +120,7 @@ fn relocates_wherever_it_lands() {
 }
 
 #[test]
-fn imports_reach_host_functions_through_the_thunk() {
+fn imports_reach_host_functions() {
     let (image, report) = load(Placement::Anywhere);
     assert_eq!(report.ours, 3);
     assert_eq!(report.title, 0);
@@ -239,9 +239,9 @@ fn sections_get_their_protection() {
     assert_eq!(perms(section(".tls")), "rw-p");
 }
 
-/// What the crossings cost: a call into the title (two `gs` swaps), and a
-/// title function that calls one of ours (two more). Prints nanoseconds
-/// per call; run with `--ignored --nocapture`.
+/// What the crossings cost: a call into the title, and a title function
+/// that calls one of ours (in `LARP_GS=swap`, two `gs` swaps each). Prints
+/// nanoseconds per call; run with `--ignored --nocapture`.
 #[test]
 #[ignore = "benchmark"]
 fn crossing_cost() {
@@ -262,9 +262,10 @@ fn crossing_cost() {
     let into = time(&|| unsafe { unix::call(add, &[1, 2]) }.unwrap());
     let both = time(&|| unsafe { unix::call(twice, &[1]) }.unwrap());
     println!(
-        "crossing cost on {}: into the title and back {into:.0} ns; \
+        "crossing cost on {}, gs {:?}: into the title and back {into:.0} ns; \
          and a call out to ours from there {:.0} ns more",
         std::env::consts::OS,
+        unix::gs_mode(),
         both - into
     );
 }

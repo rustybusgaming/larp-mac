@@ -8,7 +8,7 @@ use larp_pe::ImportModule;
 
 use super::code;
 use super::map::{Image, MapError};
-use super::thread::host_thunk;
+use super::thread::{GsMode, gs_mode, host_thunk};
 use crate::{ImportResolver, Provenance, Resolution};
 
 /// An import nobody provides, and how often the title has called it. Its
@@ -30,8 +30,8 @@ impl MissingImport {
 /// What [`Image::bind`] did.
 #[derive(Debug, Default)]
 pub struct BindReport {
-    /// Slots given a function of ours (`Provenance::Hle` or `Host`), behind
-    /// the gs thunk.
+    /// Slots given a function of ours (`Provenance::Hle` or `Host`):
+    /// directly, or in [`GsMode::Swap`] behind the gs thunk.
     pub ours: usize,
     /// Slots given another image's export, directly.
     pub title: usize,
@@ -53,15 +53,16 @@ extern "win64" fn missing_called(import: &MissingImport) -> u64 {
 impl Image {
     /// Fills every import slot, the delay-loaded imports' too, with what
     /// `resolver` gives. A function of ours (`Provenance::Hle` or `Host`)
-    /// is reached through a stub that enters the gs thunk (its `gs` swapped
-    /// to the system's while it runs); another image's export directly;
-    /// anything unresolved through a stub that counts the call, logs it
-    /// once and returns 0.
+    /// is called directly, or in [`GsMode::Swap`] through a stub that
+    /// enters the gs thunk (`gs` on the system's while it runs); another
+    /// image's export directly; anything unresolved through a stub that
+    /// counts the call, logs it once and returns 0.
     pub fn bind(&self, resolver: &dyn ImportResolver) -> Result<BindReport, MapError> {
         let mut report = BindReport::default();
         let mut stubs = Vec::new();
         // (slot RVA, address, or offset of its stub in `stubs`)
         let mut slots: Vec<(u32, Slot)> = Vec::new();
+        let swap = gs_mode() == GsMode::Swap;
         let thunk = host_thunk as *const () as u64;
         let modules: Vec<&ImportModule> = self
             .info()
@@ -77,6 +78,10 @@ impl Image {
                         provenance: Provenance::Title,
                     } => {
                         report.title += 1;
+                        Slot::Address(address as u64)
+                    }
+                    Resolution::Found { address, .. } if !swap => {
+                        report.ours += 1;
                         Slot::Address(address as u64)
                     }
                     Resolution::Found { address, .. } => {
@@ -96,8 +101,13 @@ impl Image {
                         report.missing.push(import);
                         let at = stubs.len();
                         code::mov_rcx(&mut stubs, import as *const MissingImport as u64);
-                        code::mov_r11(&mut stubs, missing_called as *const () as u64);
-                        code::jmp_absolute(&mut stubs, thunk);
+                        let handler = missing_called as *const () as u64;
+                        if swap {
+                            code::mov_r11(&mut stubs, handler);
+                            code::jmp_absolute(&mut stubs, thunk);
+                        } else {
+                            code::jmp_absolute(&mut stubs, handler);
+                        }
                         code::pad(&mut stubs, STUB);
                         Slot::Stub(at)
                     }

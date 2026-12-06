@@ -51,9 +51,19 @@ jobs:
           -p larp-loader -p larp-pe -p larp-core -p larp-formats
           -p larp-shader -p larp-pipeline -p larp-game
 
-      # What a crossing between the title's code and ours costs (two gs
-      # swaps each way): the first risk docs/native-macos-port.md names.
+      # The loader again with gs swapped at every crossing (LARP_GS=swap)
+      # instead of fixed: the slower, exact way, kept for titles that need
+      # it.
+      - name: Test the loader with gs swapped
+        env:
+          LARP_GS: swap
+        run: cargo test --target x86_64-apple-darwin -p larp-loader
+
+      # What a crossing between the title's code and ours costs, gs fixed
+      # and swapped: the first risk docs/native-macos-port.md names.
       - name: Crossing cost
-        run: >
-          cargo test --target x86_64-apple-darwin -p larp-loader
-          --test unix_loader crossing_cost -- --ignored --nocapture
+        run: |
+          for mode in fixed swap; do
+            LARP_GS=$mode cargo test --target x86_64-apple-darwin -p larp-loader \
+              --test unix_loader crossing_cost -- --ignored --nocapture
+          done
