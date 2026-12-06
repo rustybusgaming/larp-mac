@@ -2,7 +2,7 @@
 
 larp is a Windows program. It runs the title's own x86-64 code inside its process and draws through Direct3D 12. There is no native macOS build. On a Mac, `larp.exe` runs under **Wine**:
 
-- **D3DMetal** (Apple's Game Porting Toolkit, also shipped inside CrossOver) turns D3D12 into Metal.
+- **D3DMetal** (Apple's, free with the Game Porting Toolkit) turns D3D12 into Metal.
 - **Rosetta 2** runs the x86-64 code on Apple silicon.
 
 The `mac/` folder in this repository has launchers that do for a Mac what `configure.cmd`, `series-s.cmd` and `series-x.cmd` do on Windows.
@@ -19,7 +19,8 @@ The `mac/` folder in this repository has launchers that do for a Mac what `confi
 | **Mac** | Apple silicon (M1 or later) | D3DMetal runs only on Apple silicon. Intel Macs have no D3D12 path that larp can use. |
 | **macOS** | **macOS 27 or later** | larp requires D3D12 **enhanced barriers** (`D3D12_OPTIONS12.EnhancedBarriersSupported`, `ID3D12Device10`, `ID3D12GraphicsCommandList7`). D3DMetal 4 (Game Porting Toolkit 4) is the first D3DMetal reported to offer them, and it needs macOS 27. With D3DMetal 3 (macOS 26 and earlier) larp starts, finds no usable D3D12 device and draws nothing. |
 | **Rosetta 2** | Installed | It runs the title's x86-64 code and translates AVX2 (macOS 15 and later), which the title is built for. |
-| **Wine with D3DMetal 4** | CrossOver 26 or later with D3DMetal 4 in it, or Apple's Game Porting Toolkit 4 | See step 2. |
+| **Wine with D3DMetal 4** | Free: the Game Porting Toolkit app from Homebrew, with D3DMetal 4 from Apple's free download. No CrossOver needed. | See step 3. |
+| **A Wine with memory placeholders** | Checked by larp at start | larp maps the title's memory with `VirtualAlloc2`/`MapViewOfFile3` placeholders. Older Wines lack them; larp then says so (`[advisor] ... has no memory placeholders`). |
 | **Memory** | 16 GB minimum, 32 GB or more for Series X mode | A Mac's memory is shared by the CPU and GPU, like the console's. |
 | **The Larp package and your game files** | The same as on Windows | See [setup-and-quickstart.md](setup-and-quickstart.md). |
 
@@ -37,42 +38,15 @@ In Terminal:
 softwareupdate --install-rosetta --agree-to-license
 ```
 
-### Step 2: Install Wine with D3DMetal 4
-
-**CrossOver (recommended):**
-
-1. Install [CrossOver](https://www.codeweavers.com/crossover) 26 or later.
-2. Make a bottle named **`Larp`**: **Bottle > New Bottle**, type **Windows 10 64-bit**. If you skip this, the launcher makes it for you the first time.
-3. In the bottle's **Advanced Settings**, set the **graphics backend** to **D3DMetal**. The launcher also asks for it with `CX_GRAPHICS_BACKEND=d3dmetal`.
-4. Check which D3DMetal your CrossOver has. If it ships D3DMetal 3, put D3DMetal 4 in:
-   1. Download **Game Porting Toolkit 4** from [Apple's developer downloads](https://developer.apple.com/games/game-porting-toolkit/). You need a free Apple developer account.
-   2. Quit CrossOver.
-   3. Rename the folder `/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib64/apple_gptk/external` to `external.old`, so the change can be undone.
-   4. Copy the toolkit's whole `redist/lib/external` folder, with `D3DMetal.framework` and `libd3dshared.dylib` in it, in its place. Swap the whole folder, not single files: its contents belong together.
-   5. Check the version: `D3DMetal.framework`'s `Info.plist` should say 4.0.
-
-   CodeWeavers does not support a CrossOver changed this way. A CrossOver update puts its own D3DMetal back, so do this again after updating.
-
-**Game Porting Toolkit's own Wine, or Whisky:**
-
-The launcher finds these on its own:
-
-- `/Applications/Game Porting Toolkit.app`
-- Homebrew's `game-porting-toolkit` under `/usr/local`
-- Whisky's Wine
-
-It uses its own Wine prefix, `~/Library/Application Support/larp/wineprefix`, unless you name another with `LARP_WINEPREFIX`. The Wine must carry D3DMetal 4.
-
-A plain Wine (Homebrew `wine-stable` and the like) has no D3DMetal. Its D3D12 goes through vkd3d and Vulkan on MoltenVK, which larp is not expected to run on.
-
-### Step 3: Put the Larp package and the launchers together
+### Step 2: Put the Larp package and the launchers together
 
 1. Extract the base Larp package as on Windows, and put the `larp.exe` you want in `Larp/bin/`. To build one from this repository without a Windows PC, see [section 6](#6-building-larpexe-without-a-windows-pc).
-2. Copy the four files from this repository's [`mac/`](../mac) folder into your `Larp` folder, beside `series-s.cmd`:
+2. Copy the five files from this repository's [`mac/`](../mac) folder into your `Larp` folder, beside `series-s.cmd`:
    - `larp-mac.sh`
    - `configure.command`
    - `series-s.command`
    - `series-x.command`
+   - `install-d3dmetal.sh`
 
    ```text
    Larp/
@@ -82,6 +56,7 @@ A plain Wine (Homebrew `wine-stable` and the like) has no D3DMetal. Its D3D12 go
    ├── series-s.command       (macOS: play as Series S)
    ├── series-x.command       (macOS: play as Series X)
    ├── larp-mac.sh            (what the .command files run)
+   ├── install-d3dmetal.sh    (macOS: put D3DMetal 4 in the Wine, once)
    ├── options.ini
    └── bin/
        ├── larp.exe
@@ -96,12 +71,70 @@ A plain Wine (Homebrew `wine-stable` and the like) has no D3DMetal. Its D3D12 go
    ```
 
    ```bash
-   chmod +x ~/Games/Larp/*.command ~/Games/Larp/larp-mac.sh
+   chmod +x ~/Games/Larp/*.command ~/Games/Larp/*.sh
    ```
+
+### Step 3: Install Wine with D3DMetal 4 (free)
+
+1. If you don't have [Homebrew](https://brew.sh), install it.
+2. Install the Game Porting Toolkit app, a free build of Apple's toolkit with its Wine and D3DMetal:
+
+   ```bash
+   brew install --cask gcenx/wine/game-porting-toolkit
+   ```
+
+   It goes to `/Applications/Game Porting Toolkit.app`. If macOS then says the app is damaged or can't be opened, run:
+
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/Game Porting Toolkit.app"
+   ```
+
+3. That app comes with an older D3DMetal, so put D3DMetal 4 in it:
+   1. Download **Game Porting Toolkit 4** from [Apple's developer downloads](https://developer.apple.com/games/game-porting-toolkit/). It's free, but needs a sign-in with an Apple account.
+   2. Open the `.dmg`.
+   3. Run `install-d3dmetal.sh`, which step 2 put in your Larp folder:
+
+      ```bash
+      ~/Games/Larp/install-d3dmetal.sh
+      ```
+
+   The script finds the opened toolkit in `/Volumes` and the app in `/Applications`. It saves every file it replaces in `lib.before-d3dmetal-<date>` inside the app, copies the toolkit's `redist/lib` in as Apple's toolkit README describes, and prints the D3DMetal version before and after. To undo:
+
+   ```bash
+   ~/Games/Larp/install-d3dmetal.sh --restore
+   ```
+
+   Updating the app with `brew upgrade` puts its own D3DMetal back, so run the script again afterwards.
+
+The launcher finds the app on its own. It uses its own Wine prefix, `~/Library/Application Support/larp/wineprefix`, unless you name another with `LARP_WINEPREFIX`. On every start it prints the Wine version and the D3DMetal version it found, and warns if D3DMetal is older than 4.
+
+> [!NOTE]
+> **Is this app's Wine new enough?** Not known yet: its Wine may be older than larp needs. larp checks at start for the memory placeholders it maps the title's memory with. If you see `[advisor] ... has no memory placeholders`, this Wine is too old for larp: please report it (see [Reporting](#reporting-what-you-see)) with the Wine version the launcher printed.
+>
+> A newer free Wine with D3DMetal would be the way out. [Sikarugir](https://sikarugir.com) wrappers have newer Wine engines, but they turn D3DMetal on through their own launcher, which these scripts don't drive yet.
+
+**Other Wines.** Any Wine whose `lib/external` holds D3DMetal 4 works through `LARP_WINE=/path/to/wine64`; `install-d3dmetal.sh --wine /path/to/wine64` puts D3DMetal 4 in one. A plain Wine (Homebrew `wine-stable` and the like) has no D3DMetal. Its D3D12 goes through vkd3d and Vulkan on MoltenVK, which larp is not expected to run on. Whisky is discontinued, but the launcher still finds its Wine.
+
+<details>
+<summary><b>If you already have CrossOver</b> (optional, not needed)</summary>
+
+The launcher uses CrossOver when it's installed, in a bottle named `Larp`, or the one `LARP_BOTTLE` names. To use the free app instead while CrossOver is installed, set `LARP_WINE="/Applications/Game Porting Toolkit.app/Contents/Resources/wine/bin/wine64"`.
+
+1. Make a bottle named **`Larp`**: **Bottle > New Bottle**, type **Windows 10 64-bit**. If you skip this, the launcher makes it for you the first time.
+2. In the bottle's **Advanced Settings**, set the **graphics backend** to **D3DMetal**. The launcher also asks for it with `CX_GRAPHICS_BACKEND=d3dmetal`.
+3. If your CrossOver ships D3DMetal 3, download and open Game Porting Toolkit 4 as in the free route above, then put D3DMetal 4 in:
+   1. Quit CrossOver.
+   2. Rename `/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib64/apple_gptk/external` to `external.old`, so the change can be undone.
+   3. Copy the toolkit's whole `redist/lib/external` folder, with `D3DMetal.framework` and `libd3dshared.dylib` in it, in its place. Swap the whole folder, not single files: its contents belong together.
+   4. Check the version: `D3DMetal.framework`'s `Info.plist` should say 4.0.
+
+   CodeWeavers does not support a CrossOver changed this way. A CrossOver update puts its own D3DMetal back.
+
+</details>
 
 ### Step 4: Choose the game folder
 
-Double-click **`configure.command`**. Choose your unpacked game folder, the one with `game_scarlett_master.exe` and the `.rpf` files. The choice is saved in `Larp/mac-game-dir.txt`. The window then shows what will run: Wine, bottle, paths and console.
+Double-click **`configure.command`**. Choose your unpacked game folder, the one with `game_scarlett_master.exe` and the `.rpf` files. The choice is saved in `Larp/mac-game-dir.txt`. The window then shows what will run: Wine and D3DMetal versions, paths and console.
 
 ---
 
@@ -209,13 +242,15 @@ This repository's GitHub Actions workflow, [`.github/workflows/build-windows.yml
 
 | What you see | What to do |
 |---|---|
-| `host device: no D3D12 device` and a `macOS: larp needs a D3D12 device with enhanced barriers...` line | The D3D12 in use lacks enhanced barriers. Use D3DMetal 4 (step 2) on macOS 27 or later, with the bottle's graphics backend set to D3DMetal. |
+| `host device: no D3D12 device` and a `macOS: larp needs a D3D12 device with enhanced barriers...` line | The D3D12 in use lacks enhanced barriers. Put D3DMetal 4 in the Wine (step 3) on macOS 27 or later. With CrossOver, also set the bottle's graphics backend to D3DMetal. |
 | `[advisor] The CPU reports no AVX2...` | Start through the launchers, which set `ROSETTA_ADVERTISE_AVX=1`, or set it yourself. |
 | `[advisor] macOS 14 under Rosetta 2...` | Rosetta translates AVX2 only from macOS 15. Update macOS. |
 | `no bin/larp.exe beside this script` | Put the `mac/` files in the Larp folder itself, or set `LARP_HOME`. |
 | `no replacement shaders: none of these folders exists` | The Larp package is incomplete: `bin/shader-replace/` is missing. |
-| `"configure.command" cannot be opened` | Run the `xattr` and `chmod` commands of step 3, or right-click the file and choose **Open**. |
-| `no Wine found` | Install CrossOver or the Game Porting Toolkit, or set `LARP_WINE`. |
+| `"configure.command" cannot be opened` | Run the `xattr` and `chmod` commands of step 2, or right-click the file and choose **Open**. |
+| `no Wine found` | Install the free Game Porting Toolkit app (step 3), or set `LARP_WINE`. |
+| `D3DMetal     : 3.x. warning: larp needs D3DMetal 4 or later` | Run `install-d3dmetal.sh` with Game Porting Toolkit 4 opened (step 3). |
+| `[advisor] ... has no memory placeholders` | This Wine is too old for larp's memory mapping. See the note in step 3, and report it. |
 | Very long first start | Expected: every pipeline is compiled and converted to Metal once. Do not delete `Larp/cache` between runs. |
 | Crashes and exit codes | [troubleshooting-and-crashes.md](troubleshooting-and-crashes.md) applies too. The NVIDIA and AMD rows do not. |
 
@@ -231,7 +266,7 @@ Attach the zip from `Larp/logs/` and `Larp/logs/mac-launch.log`. Include:
 
 - Your Mac model and chip
 - Your macOS version
-- CrossOver or GPTK, and the D3DMetal version
+- Which Wine (the Game Porting Toolkit app, CrossOver, other) and the Wine and D3DMetal versions the launcher printed
 - Whether you used `series-s` or `series-x`
 
 larp's log names the system it found, for example `host system: Wine 11.0 on Darwin 26.0.0 (macOS 27)`.

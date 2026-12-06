@@ -9,6 +9,7 @@
     "advisor.nv_heap_fix": "[advisor] Corrigez une fois depuis PowerShell administrateur : larp.exe nv-profile --mb 2048",
     "advisor.nv_heap_warn": "[advisor] Le tas de shaders NVIDIA est à 512 Mio par défaut (risque de plantage Device Lost 0x887A0005).",
     "advisor.ram_below_rated": "[advisor] La RAM fonctionne à {0} MT/s (nominale {1} MT/s — XMP/EXPO semble désactivé dans le BIOS).",
+    "advisor.wine_no_placeholders": "[advisor] {0} ne prend pas en charge les espaces réservés de mémoire ({1} a échoué), avec lesquels larp mappe la mémoire du jeu : le jeu ne fonctionnera pas. Utilisez un Wine plus récent (sur Mac, voir docs/macos.md).",
     "menu.choice.1_level_down": "1 niveau en moins",
     "menu.choice.2_levels_down": "2 niveaux en moins",
     "menu.choice.auto": "auto",

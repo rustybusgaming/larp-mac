@@ -1836,8 +1836,9 @@ fn macos_device_advice() -> Option<String> {
     Some(format!(
         "macOS: larp needs a D3D12 device with enhanced barriers and shader model 6.6. Under Wine on a Mac that is \
          D3DMetal 4 (Apple's Game Porting Toolkit 4, Apple silicon), the first D3DMetal reported to offer \
-         enhanced barriers; DXMT and DXVK give no D3D12 at all. Choose D3DMetal as the bottle's graphics backend (CrossOver: \
-         the bottle's Advanced Settings, Graphics) with D3DMetal 4 installed in it.{system} See docs/macos.md."
+         enhanced barriers; DXMT and DXVK give no D3D12 at all. Put D3DMetal 4 in the Wine (mac/install-d3dmetal.sh does it \
+         for the Game Porting Toolkit app; with CrossOver, also choose D3DMetal as the bottle's graphics backend).{system} \
+         See docs/macos.md."
     ))
 }
 

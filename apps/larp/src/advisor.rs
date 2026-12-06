@@ -6,7 +6,9 @@
 //! 2. Whether desktop RAM is running below its SMBIOS rated speed (XMP/EXPO off).
 //!
 //! Under Wine on macOS neither means anything; there it checks instead what
-//! the title's x86-64 code needs of Rosetta 2 (`mac_advice`).
+//! the title's x86-64 code needs of Rosetta 2 (`mac_advice`). Under any Wine
+//! it first checks that the Wine has the memory placeholders larp maps the
+//! title's memory with (`placeholders`): older ones do not.
 //!
 //! Set `LARP_NO_ADVISOR=1` to silence.
 
@@ -14,6 +16,17 @@
 pub fn check() {
     if std::env::var("LARP_NO_ADVISOR").is_ok_and(|v| v.trim() == "1") {
         return;
+    }
+
+    // Under Wine: a Wine too old for larp's memory says so here, not as a
+    // fault in the title later.
+    if larp_core::host::on_wine()
+        && let Err(step) = placeholders()
+    {
+        eprintln!(
+            "{}",
+            larp_core::i18n::format("advisor.wine_no_placeholders", &[&larp_core::host::describe(), &step])
+        );
     }
 
     // Under Wine on a Mac: the system, and what Rosetta 2 needs.
@@ -60,6 +73,84 @@ fn mac_advice(macos: Option<u32>, avx2: bool, rosetta: bool) -> Vec<String> {
         }
         _ if !avx2 => vec![larp_core::i18n::text("advisor.mac_no_avx2").to_owned()],
         _ => Vec::new(),
+    }
+}
+
+/// Whether the host has the memory placeholders the title's memory is
+/// mapped with (`larp_hle` `xmem`): a reservation as a placeholder
+/// (`VirtualAlloc2`, `MEM_RESERVE_PLACEHOLDER`), split in two
+/// (`MEM_PRESERVE_PLACEHOLDER`), and a section's view in place of one half
+/// (`MapViewOfFile3`, `MEM_REPLACE_PLACEHOLDER`), written and read. The
+/// error names the step that failed. Everything is given back.
+#[cfg(windows)]
+fn placeholders() -> Result<(), &'static str> {
+    use std::ffi::c_void;
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Memory::{
+        CreateFileMappingW, MEM_PRESERVE_PLACEHOLDER, MEM_RELEASE, MEM_REPLACE_PLACEHOLDER, MEM_RESERVE,
+        MEM_RESERVE_PLACEHOLDER, MapViewOfFile3, PAGE_NOACCESS, PAGE_READWRITE, UnmapViewOfFile, VirtualAlloc2,
+        VirtualFree,
+    };
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    const HALF: usize = 64 << 10;
+
+    // SAFETY: a reservation of our own, split, mapped and given back here;
+    // nothing else knows its address.
+    unsafe {
+        let process = GetCurrentProcess();
+        let at = VirtualAlloc2(
+            process,
+            std::ptr::null(),
+            2 * HALF,
+            MEM_RESERVE | MEM_RESERVE_PLACEHOLDER,
+            PAGE_NOACCESS,
+            std::ptr::null_mut(),
+            0,
+        );
+        if at.is_null() {
+            return Err("VirtualAlloc2 MEM_RESERVE_PLACEHOLDER");
+        }
+        let second = at.cast::<u8>().add(HALF).cast::<c_void>();
+        if VirtualFree(at, HALF, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER) == 0 {
+            VirtualFree(at, 0, MEM_RELEASE);
+            return Err("VirtualFree MEM_PRESERVE_PLACEHOLDER");
+        }
+        let section =
+            CreateFileMappingW(INVALID_HANDLE_VALUE, std::ptr::null(), PAGE_READWRITE, 0, HALF as u32, std::ptr::null());
+        let result = if section.is_null() {
+            VirtualFree(at, 0, MEM_RELEASE);
+            Err("CreateFileMappingW")
+        } else {
+            let view = MapViewOfFile3(
+                section,
+                process,
+                at,
+                0,
+                HALF,
+                MEM_REPLACE_PLACEHOLDER,
+                PAGE_READWRITE,
+                std::ptr::null_mut(),
+                0,
+            );
+            let result = if view.Value != at {
+                Err("MapViewOfFile3 MEM_REPLACE_PLACEHOLDER")
+            } else {
+                at.cast::<u8>().write_volatile(0x5a);
+                if at.cast::<u8>().read_volatile() == 0x5a { Ok(()) } else { Err("a placeholder's view") }
+            };
+            if view.Value.is_null() {
+                VirtualFree(at, 0, MEM_RELEASE);
+            } else {
+                UnmapViewOfFile(view);
+                if view.Value != at {
+                    VirtualFree(at, 0, MEM_RELEASE);
+                }
+            }
+            CloseHandle(section);
+            result
+        };
+        VirtualFree(second, 0, MEM_RELEASE);
+        result
     }
 }
 
@@ -191,6 +282,14 @@ mod mac_tests {
         assert!(mac_advice(Some(27), true, true).is_empty());
         // An Intel Mac: no Rosetta, AVX2 from the CPU itself.
         assert!(mac_advice(Some(14), true, false).is_empty());
+    }
+
+    /// Windows has placeholders (version 1803 on): the probe must pass
+    /// there, or it would warn where nothing is wrong.
+    #[cfg(windows)]
+    #[test]
+    fn placeholders_on_windows() {
+        assert_eq!(super::placeholders(), Ok(()));
     }
 
     #[test]

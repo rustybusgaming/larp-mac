@@ -9,6 +9,7 @@
     "advisor.nv_heap_fix": "[advisor] Fix once from an Administrator PowerShell: larp.exe nv-profile --mb 2048",
     "advisor.nv_heap_warn": "[advisor] NVIDIA shader heap is at default 512 MiB (can cause 0x887A0005 Device Lost crashes).",
     "advisor.ram_below_rated": "[advisor] Desktop RAM is running at {0} MT/s (rated {1} MT/s — XMP/EXPO appears off in BIOS).",
+    "advisor.wine_no_placeholders": "[advisor] {0} has no memory placeholders ({1} failed), which larp maps the title's memory with: the title will not run. Use a newer Wine (on a Mac, see docs/macos.md).",
     "menu.choice.1_level_down": "1 level down",
     "menu.choice.2_levels_down": "2 levels down",
     "menu.choice.auto": "auto",

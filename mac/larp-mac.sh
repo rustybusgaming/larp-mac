@@ -1,6 +1,6 @@
 #!/bin/bash
-# larp on macOS: runs Larp/bin/larp.exe under Wine (CrossOver, Apple's Game
-# Porting Toolkit, Whisky or any other Wine) with D3D12 from D3DMetal.
+# larp on macOS: runs Larp/bin/larp.exe under Wine (the free Game Porting
+# Toolkit app, CrossOver, Whisky or any other Wine) with D3D12 from D3DMetal.
 #
 # The macOS counterpart of series-s.cmd / series-x.cmd. Put this file (and
 # configure.command, series-s.command, series-x.command from the repository's
@@ -166,7 +166,7 @@ else
         fi
     done
 fi
-[ -n "$kind" ] || fail "no Wine found. Install CrossOver (codeweavers.com) or Apple's Game Porting Toolkit, or name a wine with LARP_WINE=/path/to/wine64. See docs/macos.md."
+[ -n "$kind" ] || fail "no Wine found. Install the free Game Porting Toolkit app (brew install --cask gcenx/wine/game-porting-toolkit), then put D3DMetal 4 in it with install-d3dmetal.sh; or name a wine with LARP_WINE=/path/to/wine64. See docs/macos.md."
 
 if [ "$kind" = crossover ]; then
     bottles="${CX_BOTTLE_PATH:-$HOME/Library/Application Support/CrossOver/Bottles}"
@@ -176,6 +176,15 @@ else
     prefix="${LARP_WINEPREFIX:-${WINEPREFIX:-$HOME/Library/Application Support/larp/wineprefix}}"
     wine_cmd=("$wine")
 fi
+
+# The D3DMetal in a plain Wine (lib/external beside its bin/), as its
+# Info.plist gives it; empty if there is none or it cannot be read.
+d3dmetal_version() {
+    plist="$(find "$(dirname "$wine")/../lib/external/D3DMetal.framework" -name Info.plist 2>/dev/null | head -n 1)"
+    [ -n "$plist" ] || return 0
+    /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist" 2>/dev/null \
+        || /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist" 2>/dev/null
+}
 
 # ---------------------------------------------------------------- paths for Windows
 
@@ -236,8 +245,14 @@ fi
 if [ "$kind" = crossover ]; then
     say "Wine         : CrossOver, bottle '$bottle' ($wine)"
 else
-    say "Wine         : $wine"
+    say "Wine         : $wine ($("$wine" --version 2>/dev/null | head -n 1))"
     say "WINEPREFIX   : $prefix"
+    d3dmetal="$(d3dmetal_version)"
+    case "$d3dmetal" in
+        "") say "D3DMetal     : none found in this Wine's lib/external (larp needs D3DMetal 4 for D3D12; see install-d3dmetal.sh)" ;;
+        [0-3].*|[0-3]) say "D3DMetal     : $d3dmetal. warning: larp needs D3DMetal 4 or later; put it in with install-d3dmetal.sh (docs/macos.md)" ;;
+        *) say "D3DMetal     : $d3dmetal" ;;
+    esac
 fi
 say "larp.exe     : ${run_args[*]:+${run_args[*]} }$*"
 
