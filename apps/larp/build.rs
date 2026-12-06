@@ -14,7 +14,11 @@
 //! newest of the Windows Kits, else `dxc` on the path. Flags: `-O3` (dxc's
 //! default, stated); validation on, which also writes the container's hash
 //! (native D3D12 refuses a container without one outside developer mode);
-//! `-Qstrip_reflect` drops the reflection part, which no runtime reads.
+//! `-Qstrip_reflect` drops the reflection part, which no runtime reads. A
+//! dxc built from source (on a Mac, `mac/build-larp-exe.sh`) validates but
+//! has no signing library to write the hash, so a container it leaves
+//! without one gets it here, as larp writes it for the shaders it
+//! translates (`larp-shader` `container::hash`).
 //!
 //! The script runs again when anything under `shaders/` changes, and when
 //! the output folder does: a compiled file taken out of it (to see a fault
@@ -100,7 +104,76 @@ fn compile(dxc: &Path, from: &Path, to: &Path, profile: &str) -> Result<(), Stri
     if !run.status.success() {
         return Err(format!("{}:\n{}", from.display(), String::from_utf8_lossy(&run.stderr)));
     }
+    hash_if_unsigned(&part)?;
     std::fs::rename(&part, to).map_err(|e| format!("{}: {e}", to.display()))
+}
+
+/// Writes the container hash into the DXIL container at `path` if dxc left
+/// it zero (no signing library beside it).
+fn hash_if_unsigned(path: &Path) -> Result<(), String> {
+    let mut bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if bytes.len() < 32 || &bytes[..4] != b"DXBC" {
+        return Err(format!("{}: dxc wrote no DXIL container", path.display()));
+    }
+    if bytes[4..20].iter().any(|&b| b != 0) {
+        return Ok(());
+    }
+    let digest = container_hash(&bytes[20..]);
+    bytes[4..20].copy_from_slice(&digest);
+    std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The container hash D3D12 checks, over everything after the hash field:
+/// MD5 whose last block carries the bit count first and `2 × bytes + 1`
+/// last instead of standard padding. The same as `larp-shader`'s
+/// `container::hash`.
+fn container_hash(data: &[u8]) -> [u8; 16] {
+    let len = data.len();
+    let left = len % 64;
+    let mut tail = Vec::with_capacity(128);
+    if left < 56 {
+        tail.extend(((len as u32) << 3).to_le_bytes());
+        tail.extend(&data[len - left..]);
+        tail.push(0x80);
+        tail.resize(60, 0);
+    } else {
+        tail.extend(&data[len - left..]);
+        tail.push(0x80);
+        tail.resize(64, 0);
+        tail.extend(((len as u32) << 3).to_le_bytes());
+        tail.resize(124, 0);
+    }
+    tail.extend(((len as u32) << 1 | 1).to_le_bytes());
+    let mut state = [0x6745_2301u32, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476];
+    for block in data[..len - left].chunks_exact(64).chain(tail.chunks_exact(64)) {
+        md5_block(&mut state, block);
+    }
+    let mut out = [0; 16];
+    for (o, s) in out.chunks_exact_mut(4).zip(state) {
+        o.copy_from_slice(&s.to_le_bytes());
+    }
+    out
+}
+
+fn md5_block(state: &mut [u32; 4], block: &[u8]) {
+    const S: [u32; 16] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+    let x: Vec<u32> = block.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    let [mut a, mut b, mut c, mut d] = *state;
+    for i in 0..64 {
+        let (f, g) = match i / 16 {
+            0 => ((b & c) | (!b & d), i),
+            1 => ((d & b) | (!d & c), (5 * i + 1) % 16),
+            2 => (b ^ c ^ d, (3 * i + 5) % 16),
+            _ => (c ^ (b | !d), (7 * i) % 16),
+        };
+        let k = ((i as f64 + 1.0).sin().abs() * 4_294_967_296.0) as u32;
+        let rotated =
+            a.wrapping_add(f).wrapping_add(k).wrapping_add(x[g]).rotate_left(S[(i / 16) * 4 + i % 4]);
+        (a, b, c, d) = (d, b.wrapping_add(rotated), b, c);
+    }
+    for (s, v) in state.iter_mut().zip([a, b, c, d]) {
+        *s = s.wrapping_add(v);
+    }
 }
 
 fn replacements() {

@@ -1,0 +1,62 @@
+# Builds larp.exe on a Mac with mac/build-larp-exe.sh, the way docs/macos.md
+# tells Mac users to: cargo-xwin, Homebrew's LLVM, and dxc built from
+# Microsoft's source. The artifact `larp-exe-built-on-mac` holds larp.exe
+# and the compiled replacement shaders.
+name: Build larp.exe on a Mac
+
+on:
+  push:
+    paths:
+      - "mac/build-larp-exe.sh"
+      - "apps/larp/build.rs"
+      - "shaders/**"
+      - ".github/workflows/build-on-mac.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      # dxc takes the longest to build; keep what the script uses of it.
+      - name: Cache dxc
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/larp/dxc-v1.8.2505.1/build/bin/dxc
+            ~/Library/Caches/larp/dxc-v1.8.2505.1/build/lib/libdxcompiler*.dylib
+          key: dxc-v1.8.2505.1-${{ runner.os }}-${{ runner.arch }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: mac/build-larp-exe.sh --accept-license
+
+      - name: Check the results
+        run: |
+          file target/x86_64-pc-windows-msvc/release/larp.exe
+          file target/x86_64-pc-windows-msvc/release/larp.exe | grep -q 'PE32+ executable.*x86-64'
+          python3 - <<'PY'
+          import pathlib, sys
+          files = sorted(pathlib.Path("target/shader-replace").glob("*.dxil"))
+          bad = [f.name for f in files if f.read_bytes()[:4] != b"DXBC" or not any(f.read_bytes()[4:20])]
+          print(f"{len(files)} replacement shaders, {len(bad)} without a container hash")
+          sys.exit(1 if bad or not files else 0)
+          PY
+
+      - name: Collect
+        run: |
+          mkdir -p out
+          cp target/x86_64-pc-windows-msvc/release/larp.exe out/
+          cp -R target/shader-replace out/shader-replace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: larp-exe-built-on-mac
+          path: out/
+          if-no-files-found: error
