@@ -17,6 +17,11 @@ on:
 permissions:
   contents: read
 
+# A newer push supersedes a build still running.
+concurrency:
+  group: build-on-mac-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-latest
