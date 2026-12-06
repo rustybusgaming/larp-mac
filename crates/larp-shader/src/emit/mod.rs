@@ -116,6 +116,7 @@ mod rect;
 mod sampler;
 mod shader;
 mod threading;
+#[cfg(windows)]
 pub mod validator;
 mod wave;
 

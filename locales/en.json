@@ -3,9 +3,13 @@
   "name": "English",
   "aliases": ["en-US", "en-GB"],
   "messages": {
+    "advisor.mac_host": "[advisor] Running under {0}.",
+    "advisor.mac_no_avx2": "[advisor] The CPU reports no AVX2, which the title's code is built for. Under Rosetta 2 (macOS 15 or later) start Wine with ROSETTA_ADVERTISE_AVX=1 (the mac launchers set it); without it, code that checks for AVX2 first takes slower paths.",
+    "advisor.mac_old_rosetta": "[advisor] macOS {0} under Rosetta 2: Rosetta runs AVX2 code only from macOS 15 on, and the title's code uses it throughout. Update macOS (larp's D3D12 on a Mac needs macOS 27 for D3DMetal 4).",
     "advisor.nv_heap_fix": "[advisor] Fix once from an Administrator PowerShell: larp.exe nv-profile --mb 2048",
     "advisor.nv_heap_warn": "[advisor] NVIDIA shader heap is at default 512 MiB (can cause 0x887A0005 Device Lost crashes).",
     "advisor.ram_below_rated": "[advisor] Desktop RAM is running at {0} MT/s (rated {1} MT/s — XMP/EXPO appears off in BIOS).",
+    "advisor.wine_no_placeholders": "[advisor] {0} has no memory placeholders ({1} failed), which larp maps the title's memory with: the title will not run. Use a newer Wine (on a Mac, see docs/macos.md).",
     "menu.choice.1_level_down": "1 level down",
     "menu.choice.2_levels_down": "2 levels down",
     "menu.choice.auto": "auto",

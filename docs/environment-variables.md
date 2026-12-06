@@ -19,6 +19,8 @@
 
 Set these in `Larp\bin\launch.ps1` (or in your shell before running `larp.exe run`):
 
+On a Mac, set them in Terminal before the launcher (`LARP_PIPELINE_WAIT_MS=8 ./series-s.command`); the macOS launcher's own variables (`LARP_BOTTLE`, `LARP_WINE`, `LARP_MAC_RAYTRACING`, ...) are in [macos.md](macos.md#4-options).
+
 ### Input, Mouse & DualSense
 | Variable | Values | Default | Description |
 |---|---|---|---|

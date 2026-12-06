@@ -1,0 +1,6 @@
+LIBRARY larphost.dll
+EXPORTS
+    host_twice
+    host_sum6
+    host_scale
+    host_missing

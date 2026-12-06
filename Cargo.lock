@@ -232,6 +232,7 @@ dependencies = [
  "anyhow",
  "thiserror",
  "tracing-subscriber",
+ "windows-sys",
 ]
 
 [[package]]
@@ -301,6 +302,7 @@ dependencies = [
  "larp-core",
  "larp-pe",
  "larp-tracy",
+ "libc",
  "thiserror",
  "tracing",
  "windows-sys",

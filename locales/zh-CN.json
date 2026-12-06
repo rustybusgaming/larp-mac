@@ -3,9 +3,13 @@
   "name": "简体中文",
   "aliases": ["zh", "zh-Hans", "zh-Hans-CN", "zh-SG", "zh-Hans-SG"],
   "messages": {
+    "advisor.mac_host": "[advisor] 运行环境：{0}。",
+    "advisor.mac_no_avx2": "[advisor] CPU 未报告 AVX2，而游戏代码是为 AVX2 编译的。在 Rosetta 2（macOS 15 或更高版本）下，请使用 ROSETTA_ADVERTISE_AVX=1 启动 Wine（Mac 启动脚本会自动设置）；否则，先检测 AVX2 的代码会走较慢的路径。",
+    "advisor.mac_old_rosetta": "[advisor] Rosetta 2 下的 macOS {0}：Rosetta 从 macOS 15 起才能运行 AVX2 代码，而游戏代码处处使用它。请更新 macOS（larp 在 Mac 上的 D3D12 需要 macOS 27 才能使用 D3DMetal 4）。",
     "advisor.nv_heap_fix": "[advisor] 请在管理员 PowerShell 中执行一次修复：larp.exe nv-profile --mb 2048",
     "advisor.nv_heap_warn": "[advisor] NVIDIA 着色器堆仍为默认 512 MiB（可能导致 0x887A0005 设备丢失崩溃）。",
     "advisor.ram_below_rated": "[advisor] 桌面内存当前运行在 {0} MT/s（额定 {1} MT/s，BIOS 中可能未开启 XMP/EXPO）。",
+    "advisor.wine_no_placeholders": "[advisor] {0} 不支持内存占位符（{1} 失败），而 larp 用它映射游戏内存：游戏将无法运行。请使用更新的 Wine（Mac 上请参阅 docs/macos.md）。",
     "menu.choice.1_level_down": "降 1 级",
     "menu.choice.2_levels_down": "降 2 级",
     "menu.choice.auto": "自动",

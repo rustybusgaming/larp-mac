@@ -4,8 +4,11 @@
 //! * [`policy`]: the runtime half of rule #1, refusing to write
 //!   game-derived data into the source tree.
 //! * [`logging`]: one tracing setup for all binaries.
+//! * [`host`]: the system under the process (Windows, or Wine on Linux or
+//!   macOS).
 
 pub mod config;
+pub mod host;
 pub mod i18n;
 pub mod logging;
 pub mod pad;

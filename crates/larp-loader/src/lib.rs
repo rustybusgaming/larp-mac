@@ -21,40 +21,79 @@
 //!    point on a thread with the stack size the image asks for; from then
 //!    on, pass every thread start and end on to the attached images.
 
+// Everywhere: what reads and rewrites the image's bytes.
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "the Windows exception handler's; the loader for macOS handles no faults yet")
+)]
 mod console_insn;
-mod crash;
-mod detour;
 mod hooks;
 pub mod prepare;
-mod after;
-pub mod callhook;
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "the search behind `move_data`, which patches code on Windows only")
+)]
 mod relocate;
-mod replay;
 pub mod resolve;
+
+// The Windows loader (also under Wine), which maps the prepared copy with
+// `LoadLibraryExW`.
+#[cfg(windows)]
+mod after;
+#[cfg(windows)]
+pub mod callhook;
+#[cfg(windows)]
+mod crash;
+#[cfg(windows)]
+mod detour;
+#[cfg(windows)]
+mod replay;
+#[cfg(windows)]
 mod stacks;
+#[cfg(windows)]
 mod threads;
+#[cfg(windows)]
 mod thunks;
+#[cfg(windows)]
 mod tls;
-#[cfg(feature = "diagnostics")]
+#[cfg(all(windows, feature = "diagnostics"))]
 mod tls_watch;
+#[cfg(windows)]
 mod windows;
 
+// The loader for macOS (and Linux, where its tests run) without Wine: it
+// maps the image itself and runs its code with a Windows thread block of
+// its own (`docs/native-macos-port.md`).
+#[cfg(all(unix, target_arch = "x86_64"))]
+pub mod unix;
+
+#[cfg(windows)]
 pub use crash::{
     locate, log_crash, log_crashes_to, note_title_output, report_crashes, report_unhandled,
 };
+#[cfg(windows)]
 pub use after::call_after;
+#[cfg(windows)]
 pub use detour::{DetourError, call_site, call_stub, detour, near_data, patch, replace};
 pub use prepare::{PrepareError, PreparedImage, prepare};
-pub use relocate::{MoveError, Moved, function_ends, move_data};
+pub use relocate::{MoveError, Moved, function_ends};
+#[cfg(windows)]
+pub use relocate::move_data;
+#[cfg(windows)]
 pub use replay::{MAX_ADDED, detour_found, replay_bytes, replay_dirty, replay_for, replay_install, replayed};
 pub use hooks::{watchdog_heartbeat, watchdog_quit_flag};
 pub use resolve::{ImportResolver, Provenance, Resolution};
+#[cfg(windows)]
 pub use stacks::{dump_stacks, dump_stacks_on_schedule};
+#[cfg(windows)]
 pub use threads::disable_thread_calls;
+#[cfg(windows)]
 pub use thunks::UnimplementedPolicy;
+#[cfg(windows)]
 pub use tls::title_tls_index;
-#[cfg(feature = "diagnostics")]
+#[cfg(all(windows, feature = "diagnostics"))]
 pub use tls_watch::{TlsWatchCounts, tls_watch_counts};
+#[cfg(windows)]
 pub use windows::{
     BindReport, LoadedImage, MissingImport, SlotError, WithTitleDlls, load, load_title_dll,
     load_title_dlls,
