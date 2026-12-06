@@ -72,11 +72,12 @@ What a crossing costs, measured by the `crossing_cost` benchmark on GitHub's Mac
 
 | | Into the title and back | Plus one call from the title into larp |
 |---|---|---|
-| Swap, Apple silicon (Rosetta 2) | 14.7 µs | +12.6 µs |
-| Swap, Intel Mac | 1.2 µs | +0.8 µs |
-| Fixed, Linux | 0.14 µs | +0.03 µs |
+| **Fixed**, Apple silicon (Rosetta 2) | 0.27 µs | **+0.009 µs** |
+| Swap, Apple silicon (Rosetta 2) | 13.7–14.7 µs | +12.6–17.7 µs |
+| **Fixed**, Intel Mac | 0.23 µs | ~0 |
+| Swap, Intel Mac | 1.0–1.2 µs | +0.8 µs |
 
-The title calls larp thousands of times a frame. Under Rosetta 2, swapping costs about 6 µs per system call, which would make the game unplayable. That is why fixed is the default.
+The title calls larp thousands of times a frame. Under Rosetta 2, swapping costs 6 µs or more per system call, which would make the game unplayable. Fixed mode costs almost nothing, which is why it is the default. (The 0.2 µs into the title is larp's own wrapper in a debug build, not `gs`.)
 
 Linux leaves `gs` free. There, `gs` is simply the TEB (set with `arch_prctl`), for good in fixed mode or between swaps in swap mode. The tests run both modes, which is how this code is tested away from a Mac.
 
@@ -95,7 +96,7 @@ Each thread gets its TEB when it first enters title code. The TEB holds:
 - TLS callbacks and `DllMain`;
 - page protections.
 
-They run on Linux, and in the [Native macOS workflow](../.github/workflows/native-macos.yml) on an Apple silicon Mac under Rosetta 2 and on an Intel Mac, in both `gs` modes.
+They run on Linux, and in the [Native macOS workflow](../.github/workflows/native-macos.yml) on an Apple silicon Mac under Rosetta 2 and on an Intel Mac, in both `gs` modes. They pass on both Macs.
 
 ### The console's libraries: `larp-hle` (next)
 
