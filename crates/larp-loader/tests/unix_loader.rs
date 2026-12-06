@@ -238,3 +238,33 @@ fn sections_get_their_protection() {
     assert_eq!(perms(section(".data")), "rw-p");
     assert_eq!(perms(section(".tls")), "rw-p");
 }
+
+/// What the crossings cost: a call into the title (two `gs` swaps), and a
+/// title function that calls one of ours (two more). Prints nanoseconds
+/// per call; run with `--ignored --nocapture`.
+#[test]
+#[ignore = "benchmark"]
+fn crossing_cost() {
+    let (image, _) = load(Placement::Anywhere);
+    let (add, twice) = (export(&image, "add"), export(&image, "call_twice"));
+    let time = |f: &dyn Fn() -> u64| {
+        const CALLS: u32 = 200_000;
+        for _ in 0..1000 {
+            f();
+        }
+        let start = std::time::Instant::now();
+        for _ in 0..CALLS {
+            std::hint::black_box(f());
+        }
+        start.elapsed().as_nanos() as f64 / f64::from(CALLS)
+    };
+    // SAFETY: `add` takes two integers, `call_twice` one.
+    let into = time(&|| unsafe { unix::call(add, &[1, 2]) }.unwrap());
+    let both = time(&|| unsafe { unix::call(twice, &[1]) }.unwrap());
+    println!(
+        "crossing cost on {}: into the title and back {into:.0} ns; \
+         and a call out to ours from there {:.0} ns more",
+        std::env::consts::OS,
+        both - into
+    );
+}

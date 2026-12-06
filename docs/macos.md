@@ -1,6 +1,6 @@
 # Running larp on macOS
 
-larp is a Windows program. It runs the title's own x86-64 code inside its process and draws through Direct3D 12. There is no native macOS build. On a Mac, `larp.exe` runs under **Wine**:
+larp is a Windows program. It runs the title's own x86-64 code inside its process and draws through Direct3D 12. There is no native macOS build yet; one has been started, but it will be a long time before it can play anything ([native-macos-port.md](native-macos-port.md)). On a Mac, `larp.exe` runs under **Wine**:
 
 - **D3DMetal** (Apple's, free with the Game Porting Toolkit) turns D3D12 into Metal.
 - **Rosetta 2** runs the x86-64 code on Apple silicon.

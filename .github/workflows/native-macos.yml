@@ -50,3 +50,10 @@ jobs:
           cargo test --target x86_64-apple-darwin
           -p larp-loader -p larp-pe -p larp-core -p larp-formats
           -p larp-shader -p larp-pipeline -p larp-game
+
+      # What a crossing between the title's code and ours costs (two gs
+      # swaps each way): the first risk docs/native-macos-port.md names.
+      - name: Crossing cost
+        run: >
+          cargo test --target x86_64-apple-darwin -p larp-loader
+          --test unix_loader crossing_cost -- --ignored --nocapture

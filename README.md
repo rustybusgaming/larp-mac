@@ -21,6 +21,7 @@ developer or publisher.
 | **[Community FAQ (Q&A)](docs/faq.md)** | Why RAM/FPS is better (UMA), Ray Tracing & resolution defaults, 5–10 min 8 GB crash fix, Profile Inspector `victory.exe` mistake, building from source |
 | **[CLI & Environment Variables Reference](docs/environment-variables.md)** | Every `larp.exe` command and `LARP_*` environment switch |
 | **[Running on macOS](docs/macos.md)** | Apple silicon Macs, free (no CrossOver): Game Porting Toolkit app + D3DMetal 4, the `mac/` launchers (`configure.command`, `series-s.command`, `series-x.command`, `install-d3dmetal.sh`), what works and what doesn't |
+| **[The native macOS port](docs/native-macos-port.md)** | larp as a Mac program without Wine, under way: its design, what is done (a loader that runs the title's x86-64 code in a Mac process), milestones and risks. Nothing is playable this way yet |
 
 ---
 
@@ -51,7 +52,7 @@ Both the **untouched original `larp` release (`1c2a608`)** and our **Community E
 
 ### On a Mac
 
-larp is a Windows program; on a Mac it runs under Wine, with Apple's D3DMetal for Direct3D 12 and Rosetta 2 for the x86-64 code. You need an **Apple silicon Mac on macOS 27 or later** with **D3DMetal 4**: larp requires D3D12 enhanced barriers, and D3DMetal 4 is the first D3DMetal reported to offer them. The free route needs no CrossOver: the Game Porting Toolkit app from Homebrew (`brew install --cask gcenx/wine/game-porting-toolkit`) plus D3DMetal 4 from Apple's free Game Porting Toolkit 4 download, put in with `mac/install-d3dmetal.sh`. Copy the files in [`mac/`](mac) into your `Larp` folder, double-click `configure.command`, then `series-s.command` or `series-x.command`. Full guide: **[docs/macos.md](docs/macos.md)**. This path is new and not yet confirmed on real hardware.
+larp is a Windows program; on a Mac it runs under Wine, with Apple's D3DMetal for Direct3D 12 and Rosetta 2 for the x86-64 code. You need an **Apple silicon Mac on macOS 27 or later** with **D3DMetal 4**: larp requires D3D12 enhanced barriers, and D3DMetal 4 is the first D3DMetal reported to offer them. The free route needs no CrossOver: the Game Porting Toolkit app from Homebrew (`brew install --cask gcenx/wine/game-porting-toolkit`) plus D3DMetal 4 from Apple's free Game Porting Toolkit 4 download, put in with `mac/install-d3dmetal.sh`. Copy the files in [`mac/`](mac) into your `Larp` folder, double-click `configure.command`, then `series-s.command` or `series-x.command`. Full guide: **[docs/macos.md](docs/macos.md)**. This path is new and not yet confirmed on real hardware. A native Mac build, without Wine, has been started but is far from playable: see [docs/native-macos-port.md](docs/native-macos-port.md).
 
 ---
 
