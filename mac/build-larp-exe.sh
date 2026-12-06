@@ -99,13 +99,17 @@ else
         # Apple's compilers, not Homebrew's LLVM, for a program of the Mac.
         # dxc's LLVM specializes std::is_nothrow_constructible, which the
         # libc++ of Xcode 26 forbids: an error by default, but a warning
-        # that can be turned off.
+        # that can be turned off. HLSL_DISABLE_SOURCE_GENERATION: dxc
+        # regenerates some of its own sources and compares them with the
+        # ones it ships, formatted by whatever clang-format is installed,
+        # which fails with any other version than dxc's.
         PATH="/usr/bin:$PATH" cmake -S "$dxc_dir/src" -B "$dxc_dir/build" -G Ninja \
             -C "$dxc_dir/src/cmake/caches/PredefinedParams.cmake" \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
             "-DCMAKE_CXX_FLAGS=-Wno-unknown-warning-option -Wno-invalid-specialization" \
-            -DENABLE_SPIRV_CODEGEN=OFF -DSPIRV_BUILD_TESTS=OFF \
+            -DHLSL_DISABLE_SOURCE_GENERATION=ON \
+            -DSPIRV_BUILD_TESTS=OFF \
             -DLLVM_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_TESTS=OFF -DHLSL_INCLUDE_TESTS=OFF \
             >"$dxc_dir/configure.log" 2>&1 \
             || fail "configuring dxc failed: see $dxc_dir/configure.log"
