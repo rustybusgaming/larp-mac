@@ -41,7 +41,7 @@ softwareupdate --install-rosetta --agree-to-license
 ### Step 2: Put the Larp package and the launchers together
 
 1. Extract the base Larp package as on Windows, and put the `larp.exe` you want in `Larp/bin/`. To build one from this repository without a Windows PC, see [section 6](#6-building-larpexe-without-a-windows-pc).
-2. Copy the five files from this repository's [`mac/`](../mac) folder into your `Larp` folder, beside `series-s.cmd`:
+2. Copy these five files from this repository's [`mac/`](../mac) folder into your `Larp` folder, beside `series-s.cmd` (not `build-larp-exe.sh`, which builds from the repository and stays there):
    - `larp-mac.sh`
    - `configure.command`
    - `series-s.command`
@@ -229,12 +229,37 @@ The startup advisor's NVIDIA shader-heap and XMP/EXPO checks are skipped on a Ma
 
 ## 6. Building larp.exe without a Windows PC
 
+Two ways: build it on your Mac from this repository, or download the one GitHub builds.
+
+### On your Mac
+
+[`mac/build-larp-exe.sh`](../mac/build-larp-exe.sh) cross-compiles `larp.exe` on the Mac. It needs [Homebrew](https://brew.sh) and [Rust](https://rustup.rs) (install Rust with the command on rustup.rs, then open a new Terminal window). It installs the rest itself: `llvm`, `lld`, `cmake` and `ninja` with Homebrew, and `cargo-xwin` with cargo.
+
+From your clone of this repository, giving your Larp folder:
+
+```bash
+mac/build-larp-exe.sh --install ~/Games/Larp
+```
+
+`--install` copies `larp.exe` and the compiled replacement shaders into the Larp folder's `bin/`. Without it they stay in the repository, in `target/x86_64-pc-windows-msvc/release/larp.exe` and `target/shader-replace/`.
+
+The first build takes a while:
+
+- **The Windows SDK.** `cargo-xwin` downloads Microsoft's Windows SDK and C runtime to link against. They are under Microsoft's license, which the script asks you to accept ([the license](https://go.microsoft.com/fwlink/?LinkId=2086102); `--accept-license` accepts it without asking).
+- **dxc.** Microsoft's shader compiler has no Mac release, so the script builds it from Microsoft's source, once, into `~/Library/Caches/larp`. That is most of the first build's time. To use a dxc you already have, set `DXC=/path/to/dxc`. A dxc built this way cannot sign its shaders, so the build writes their container hash itself.
+
+Later builds reuse both and only compile what changed. After `git pull`, run the same command again.
+
+### On GitHub
+
 This repository's GitHub Actions workflow, [`.github/workflows/build-windows.yml`](../.github/workflows/build-windows.yml), builds `larp.exe` on a Windows runner on every push. To get it:
 
 1. Open the repository's **Actions** tab.
 2. Open the latest **Build larp.exe** run.
 3. Download the **larp-exe** artifact.
 4. Put its `larp.exe` in `Larp/bin/`. It also has the compiled `shader-replace/` folder, if you want the repository's replacement shaders over the package's.
+
+[`.github/workflows/build-on-mac.yml`](../.github/workflows/build-on-mac.yml) runs `mac/build-larp-exe.sh` on a Mac runner whenever the script or the shaders change, so the Mac build is tested too.
 
 ---
 

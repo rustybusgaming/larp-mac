@@ -17,8 +17,8 @@
 //! `-Qstrip_reflect` drops the reflection part, which no runtime reads. A
 //! dxc built from source (on a Mac, `mac/build-larp-exe.sh`) validates but
 //! has no signing library to write the hash, so a container it leaves
-//! without one gets it here, as larp writes it for the shaders it
-//! translates (`larp-shader` `container::hash`).
+//! without the right one gets it here, as larp writes it for the shaders
+//! it translates (`larp-shader` `container::hash`).
 //!
 //! The script runs again when anything under `shaders/` changes, and when
 //! the output folder does: a compiled file taken out of it (to see a fault
@@ -108,17 +108,18 @@ fn compile(dxc: &Path, from: &Path, to: &Path, profile: &str) -> Result<(), Stri
     std::fs::rename(&part, to).map_err(|e| format!("{}: {e}", to.display()))
 }
 
-/// Writes the container hash into the DXIL container at `path` if dxc left
-/// it zero (no signing library beside it).
+/// Writes the container hash into the DXIL container at `path` unless dxc
+/// signed it: without a signing library beside it, dxc leaves the hash
+/// zero or a placeholder.
 fn hash_if_unsigned(path: &Path) -> Result<(), String> {
     let mut bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if bytes.len() < 32 || &bytes[..4] != b"DXBC" {
         return Err(format!("{}: dxc wrote no DXIL container", path.display()));
     }
-    if bytes[4..20].iter().any(|&b| b != 0) {
+    let digest = container_hash(&bytes[20..]);
+    if bytes[4..20] == digest {
         return Ok(());
     }
-    let digest = container_hash(&bytes[20..]);
     bytes[4..20].copy_from_slice(&digest);
     std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }

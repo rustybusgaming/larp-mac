@@ -11,6 +11,7 @@ on:
       - "apps/larp/build.rs"
       - "shaders/**"
       - ".github/workflows/build-on-mac.yml"
+      - ".github/scripts/check-dxil-hash.py"
   workflow_dispatch:
 
 permissions:
@@ -41,13 +42,7 @@ jobs:
         run: |
           file target/x86_64-pc-windows-msvc/release/larp.exe
           file target/x86_64-pc-windows-msvc/release/larp.exe | grep -q 'PE32+ executable.*x86-64'
-          python3 - <<'PY'
-          import pathlib, sys
-          files = sorted(pathlib.Path("target/shader-replace").glob("*.dxil"))
-          bad = [f.name for f in files if f.read_bytes()[:4] != b"DXBC" or not any(f.read_bytes()[4:20])]
-          print(f"{len(files)} replacement shaders, {len(bad)} without a container hash")
-          sys.exit(1 if bad or not files else 0)
-          PY
+          python3 -I .github/scripts/check-dxil-hash.py target/shader-replace
 
       - name: Collect
         run: |
