@@ -5,7 +5,9 @@ name: Build larp.exe
 
 on:
   push:
+    paths-ignore: ["docs/**", "**/*.md", "mac/**"]
   pull_request:
+    paths-ignore: ["docs/**", "**/*.md", "mac/**"]
   workflow_dispatch:
 
 permissions:

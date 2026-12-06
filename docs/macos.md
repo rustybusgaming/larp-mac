@@ -47,10 +47,11 @@ softwareupdate --install-rosetta --agree-to-license
 4. Check which D3DMetal your CrossOver has. If it ships D3DMetal 3, put D3DMetal 4 in:
    1. Download **Game Porting Toolkit 4** from [Apple's developer downloads](https://developer.apple.com/games/game-porting-toolkit/). You need a free Apple developer account.
    2. Quit CrossOver.
-   3. Back up the folder `/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib64/apple_gptk/external`.
-   4. Replace `D3DMetal.framework` and `libd3dshared.dylib` in that folder with the ones in the toolkit's `redist/lib/external` folder.
+   3. Rename the folder `/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib64/apple_gptk/external` to `external.old`, so the change can be undone.
+   4. Copy the toolkit's whole `redist/lib/external` folder, with `D3DMetal.framework` and `libd3dshared.dylib` in it, in its place. Swap the whole folder, not single files: its contents belong together.
+   5. Check the version: `D3DMetal.framework`'s `Info.plist` should say 4.0.
 
-   CodeWeavers does not support a CrossOver changed this way. A CrossOver update puts its own D3DMetal back.
+   CodeWeavers does not support a CrossOver changed this way. A CrossOver update puts its own D3DMetal back, so do this again after updating.
 
 **Game Porting Toolkit's own Wine, or Whisky:**
 
