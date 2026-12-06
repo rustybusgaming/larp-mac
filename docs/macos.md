@@ -246,7 +246,7 @@ mac/build-larp-exe.sh --install ~/Games/Larp
 The first build takes a while:
 
 - **The Windows SDK.** `cargo-xwin` downloads Microsoft's Windows SDK and C runtime to link against. They are under Microsoft's license, which the script asks you to accept ([the license](https://go.microsoft.com/fwlink/?LinkId=2086102); `--accept-license` accepts it without asking).
-- **dxc.** Microsoft's shader compiler has no Mac release, so the script builds it from Microsoft's source, once, into `~/Library/Caches/larp`. That is most of the first build's time. It keeps only dxc and its library there, about 35 MB. To use a dxc you already have, set `DXC=/path/to/dxc`.
+- **dxc.** Microsoft's shader compiler has no Mac release, so the script builds it from Microsoft's source, once, into `~/Library/Caches/larp`. That is most of the first build's time: on GitHub's Apple silicon runner, dxc took 11 minutes of the 17 the whole first build took. It keeps only dxc and its library there, about 35 MB. To use a dxc you already have, set `DXC=/path/to/dxc`.
 
 Later builds reuse both and only compile what changed. After `git pull`, run the same command again.
 

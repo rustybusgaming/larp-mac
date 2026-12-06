@@ -89,7 +89,7 @@ else
     # What is kept of the build: dxc and the library it loads from ../lib.
     DXC="$dxc_dir/bin/dxc"
     if [ ! -x "$DXC" ]; then
-        say "building dxc $dxc_version from Microsoft's source, once (about 15-30 minutes)"
+        say "building dxc $dxc_version from Microsoft's source, once (about 10 minutes)"
         mkdir -p "$dxc_dir" || fail "cannot make $dxc_dir"
         if [ ! -d "$dxc_dir/src/.git" ]; then
             rm -rf "$dxc_dir/src"
