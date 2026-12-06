@@ -86,7 +86,8 @@ elif command -v dxc >/dev/null 2>&1; then
     DXC="$(command -v dxc)"
 else
     dxc_dir="$cache/dxc-$dxc_version"
-    DXC="$dxc_dir/build/bin/dxc"
+    # What is kept of the build: dxc and the library it loads from ../lib.
+    DXC="$dxc_dir/bin/dxc"
     if [ ! -x "$DXC" ]; then
         say "building dxc $dxc_version from Microsoft's source, once (about 15-30 minutes)"
         mkdir -p "$dxc_dir" || fail "cannot make $dxc_dir"
@@ -115,6 +116,15 @@ else
             || fail "configuring dxc failed: see $dxc_dir/configure.log"
         PATH="/usr/bin:$PATH" ninja -C "$dxc_dir/build" dxc \
             || fail "building dxc failed (the output above says where)"
+        rm -rf "$dxc_dir/bin" "$dxc_dir/lib"
+        mkdir -p "$dxc_dir/bin" "$dxc_dir/lib" || fail "cannot make $dxc_dir/bin"
+        # cp follows the build's symlinks (bin/dxc is one).
+        cp "$dxc_dir/build/bin/dxc" "$dxc_dir/bin/dxc" \
+            && cp "$dxc_dir/build/lib/"libdxcompiler.* "$dxc_dir/lib/" \
+            || fail "cannot copy dxc out of $dxc_dir/build"
+        "$DXC" --version >/dev/null 2>&1 || fail "the dxc just built does not run: $DXC"
+        # The source and the build are no longer needed.
+        rm -rf "$dxc_dir/src" "$dxc_dir/build" "$dxc_dir/configure.log"
     fi
 fi
 "$DXC" --version >/dev/null 2>&1 || fail "$DXC does not run"

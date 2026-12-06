@@ -17,10 +17,11 @@ on:
 permissions:
   contents: read
 
-# A newer push supersedes a build still running.
+# One build at a time: a newer push waits for the one running (and
+# replaces any still waiting).
 concurrency:
   group: build-on-mac-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -29,13 +30,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # dxc takes the longest to build; keep what the script uses of it.
+      # dxc takes the longest to build; the script keeps only dxc and its
+      # library.
       - name: Cache dxc
         uses: actions/cache@v4
         with:
           path: |
-            ~/Library/Caches/larp/dxc-v1.8.2505.1/build/bin/dxc
-            ~/Library/Caches/larp/dxc-v1.8.2505.1/build/lib/libdxcompiler*.dylib
+            ~/Library/Caches/larp/dxc-v1.8.2505.1/bin
+            ~/Library/Caches/larp/dxc-v1.8.2505.1/lib
           key: dxc-v1.8.2505.1-${{ runner.os }}-${{ runner.arch }}
 
       - uses: Swatinem/rust-cache@v2
@@ -45,6 +47,8 @@ jobs:
 
       - name: Check the results
         run: |
+          du -sh ~/Library/Caches/larp/dxc-*/ ~/Library/Caches/larp/dxc-*/*
+          ~/Library/Caches/larp/dxc-*/bin/dxc --version
           file target/x86_64-pc-windows-msvc/release/larp.exe
           file target/x86_64-pc-windows-msvc/release/larp.exe | grep -q 'PE32+ executable.*x86-64'
           python3 -I .github/scripts/check-dxil-hash.py target/shader-replace

@@ -15,10 +15,12 @@
 //! default, stated); validation on, which also writes the container's hash
 //! (native D3D12 refuses a container without one outside developer mode);
 //! `-Qstrip_reflect` drops the reflection part, which no runtime reads. A
-//! dxc built from source (on a Mac, `mac/build-larp-exe.sh`) validates but
-//! has no signing library to write the hash, so a container it leaves
-//! without the right one gets it here, as larp writes it for the shaders
-//! it translates (`larp-shader` `container::hash`).
+//! dxc built from source (on a Mac, `mac/build-larp-exe.sh`) has no
+//! signing library (`dxil.dll`, `libdxil`): its built-in validator hashes
+//! the container instead, but not every build does, and some write a
+//! placeholder. So a container without the right hash gets it here, as
+//! larp writes it for the shaders it translates (`larp-shader`
+//! `container::hash`).
 //!
 //! The script runs again when anything under `shaders/` changes, and when
 //! the output folder does: a compiled file taken out of it (to see a fault
@@ -108,9 +110,8 @@ fn compile(dxc: &Path, from: &Path, to: &Path, profile: &str) -> Result<(), Stri
     std::fs::rename(&part, to).map_err(|e| format!("{}: {e}", to.display()))
 }
 
-/// Writes the container hash into the DXIL container at `path` unless dxc
-/// signed it: without a signing library beside it, dxc leaves the hash
-/// zero or a placeholder.
+/// Writes the container hash into the DXIL container at `path` unless the
+/// right one is there already.
 fn hash_if_unsigned(path: &Path) -> Result<(), String> {
     let mut bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if bytes.len() < 32 || &bytes[..4] != b"DXBC" {
