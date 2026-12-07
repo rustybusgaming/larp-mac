@@ -114,7 +114,13 @@ Features ported from **Darner** (`GPL-3.0-or-later`) and community patches into 
 
 Requirements: Windows 10/11 x64, Rust (`1.98+` or latest `stable`), Visual Studio 2022 C++ Build Tools, and Windows 10/11 SDK (`dxc.exe`).
 
-No Windows PC (for example on a Mac)? The [Build larp.exe](.github/workflows/build-windows.yml) GitHub Actions workflow builds `larp.exe` on every push; download it from the run's `larp-exe` artifact.
+On a Mac, [`mac/build-larp-exe.sh`](mac/build-larp-exe.sh) cross-compiles `larp.exe` with Homebrew's LLVM and `cargo-xwin`, and builds Microsoft's shader compiler from source the first time; it needs only Homebrew and Rust ([docs/macos.md, section 6](docs/macos.md#6-building-larpexe-without-a-windows-pc)):
+
+```bash
+mac/build-larp-exe.sh --install ~/Games/Larp
+```
+
+Or download it: the [Build larp.exe](.github/workflows/build-windows.yml) GitHub Actions workflow builds `larp.exe` on every push, in the run's `larp-exe` artifact.
 
 ```powershell
 $env:RUSTUP_TOOLCHAIN = 'stable'

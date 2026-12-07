@@ -1,0 +1,66 @@
+# Builds larp.exe on a Mac with mac/build-larp-exe.sh, the way docs/macos.md
+# tells Mac users to: cargo-xwin, Homebrew's LLVM, and dxc built from
+# Microsoft's source. The artifact `larp-exe-built-on-mac` holds larp.exe
+# and the compiled replacement shaders.
+name: Build larp.exe on a Mac
+
+on:
+  push:
+    paths:
+      - "mac/build-larp-exe.sh"
+      - "apps/larp/build.rs"
+      - "shaders/**"
+      - ".github/workflows/build-on-mac.yml"
+      - ".github/scripts/check-dxil-hash.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One build at a time: a newer push waits for the one running (and
+# replaces any still waiting).
+concurrency:
+  group: build-on-mac-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      # dxc takes the longest to build; the script keeps only dxc and its
+      # library. The key follows the script, which says how dxc is built.
+      - name: Cache dxc
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/larp/dxc-v1.8.2505.1/bin
+            ~/Library/Caches/larp/dxc-v1.8.2505.1/lib
+          key: dxc-v1.8.2505.1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mac/build-larp-exe.sh') }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: mac/build-larp-exe.sh --accept-license
+
+      - name: Check the results
+        run: |
+          du -sh ~/Library/Caches/larp/dxc-*/ ~/Library/Caches/larp/dxc-*/*
+          ~/Library/Caches/larp/dxc-*/bin/dxc --version
+          file target/x86_64-pc-windows-msvc/release/larp.exe
+          file target/x86_64-pc-windows-msvc/release/larp.exe | grep -q 'PE32+ executable.*x86-64'
+          python3 -I .github/scripts/check-dxil-hash.py target/shader-replace
+
+      - name: Collect
+        run: |
+          mkdir -p out
+          cp target/x86_64-pc-windows-msvc/release/larp.exe out/
+          cp -R target/shader-replace out/shader-replace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: larp-exe-built-on-mac
+          path: out/
+          if-no-files-found: error
